@@ -49,6 +49,24 @@
 >
 
 
+> **Follow-up fixes found by `cargo check -p zed --release` (all committed before the build):**
+>
+> | casualty | fix |
+> |---|---|
+> | `ui/src/dx_icons.rs` + `sidebar` + `workflow_node_icons` | upstream #67229 removed `BookCopy` / `DatabaseZap` / `TextSnippet`; mapped to `Copy` / `Server` / `FileTextOutlined` (`7653204ad1`) |
+> | `gpui_windows/directx_renderer.rs` | duplicated `PrimitiveBatch::Surfaces` arm removed; adopted upstream's DXGI `CheckInterfaceSupport` path because the fork's `nvidia`/`amd`/`dxgi` modules were removed upstream (`e52edb4cd9`) |
+> | `opencode` helpers | restored `anyhow::{bail, Context}`, `futures::AsyncReadExt`, `http_client::{Method, Request}` imports (`d2cd7d6777`) |
+> | `llama_cpp` chat mapping | added `MessageContent::ReasoningEffort { .. } => {}` (`d2cd7d6777`) |
+> | `Project::get_workspace_root` | restored; the fork's editor icon-asset insertion and `agent_ui` style panel still call it (`d2cd7d6777`) |
+> | `Panel::is_agent_panel` | restored on the trait, `PanelHandle` and `AgentPanel`; upstream removed all three while the fork's dock zoom/fullscreen code still calls them (`76336a5bbf`) |
+> | `ContextServerRegistry::tools_for_server` | restored; the fork's MCP settings modal and agent configuration still call it (`9c7a1e4096`) |
+> | `ProfileSelector` settings persistence | re-based on `Fs::global(cx)` after upstream dropped the `fs` fields (`9c7a1e4096`) |
+> | `project_panel` `Section::new_contained` | replaced with `Section::new()` (`9c7a1e4096`) |
+> | Windows-fs sandbox banner | payload removed upstream; banner call site commented, warning helper left compiled (`9c7a1e4096`) |
+>
+> **Verification:** `cargo check -p zed --release` -> **rc 0** after the fixes; then
+> `cargo build -p zed --release --bin dx-code --jobs 8`.
+
 ## [Landed 2026-10-29, fourth] - sync of `upstream/main` (`33156f0d81`) into `forge`
 
 > ### **3 upstream commits merged. No conflicts.**
