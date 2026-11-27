@@ -1292,6 +1292,7 @@ fn llama_chat_message_from_request(
             }
             MessageContent::RedactedThinking(_) | MessageContent::Image(_) => {}
             MessageContent::Compaction(_) => {}
+            MessageContent::ReasoningEffort { .. } => {}
         }
     }
 

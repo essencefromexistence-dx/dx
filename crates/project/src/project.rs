@@ -5553,6 +5553,18 @@ impl Project {
         )
     }
 
+    /// Abs path of the worktree that owns `project_path`. Restored after the
+    /// upstream merge: the fork's editor icon-asset insertion still uses it and
+    /// upstream removed the helper when its own callers moved off it.
+    pub fn get_workspace_root(&self, project_path: &ProjectPath, cx: &App) -> Option<PathBuf> {
+        Some(
+            self.worktree_for_id(project_path.worktree_id, cx)?
+                .read(cx)
+                .abs_path()
+                .to_path_buf(),
+        )
+    }
+
     /// Attempts to find a `ProjectPath` corresponding to the given path. If the path
     /// is a *full path*, meaning it starts with the root name of a worktree, we'll locate
     /// it in that worktree. Otherwise, we'll attempt to find it as a relative path in
