@@ -76,7 +76,6 @@ crates/docs_preprocessor/actions.json
 
 # Non-code folders parked out of version control. They stay on disk for local
 # reference, but they are not part of the published dx codebase.
-/web/
 /zzz/
 /merge-tools/
 /.factory/
@@ -90,13 +89,9 @@ crates/docs_preprocessor/actions.json
 /TODO.md
 /AI_PROFILES.md
 
-# Temporary exclusion.
-/crates/
-
 # NixOS integration test state
 .nixos-test-history
 /extensions/dx-icon
-/docs
 
 .local*
 .cache

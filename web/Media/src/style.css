@@ -1,0 +1,73 @@
+@import "tailwindcss";
+@import './styles/global.css';
+@import './styles/studio.css';
+
+@theme {
+  --color-app-bg: #000000;
+  --color-panel-bg: #0a0a0a;
+  --color-card-bg: #111111;
+  --color-primary: #ffffff;
+  --color-primary-hover: #e5e7eb;
+  --color-accent: #ffffff;
+  --color-secondary: #a1a1aa;
+  --color-muted: #52525b;
+  --color-danger: #ef4444;
+  --shadow-glow: 0 0 20px rgba(255, 255, 255, 0.15);
+  --shadow-glow-accent: 0 0 20px rgba(255, 255, 255, 0.15);
+  --shadow-3xl: 0 35px 60px -15px rgba(0, 0, 0, 0.8);
+}
+
+/* Keep legacy CSS variables for non-Tailwind components */
+:root {
+  --bg-app: #000000;
+  --bg-panel: #0a0a0a;
+  --bg-card: #111111;
+  --color-primary: #ffffff;
+  --color-primary-hover: #e5e7eb;
+  --color-accent: #ffffff;
+  --color-danger: #ef4444;
+  --text-primary: #ffffff;
+  --text-secondary: #a1a1aa;
+  --text-muted: #52525b;
+  --border-color: #27272a;
+  --border-light: rgba(255, 255, 255, 0.1);
+  --border-radius-sm: 6px;
+  --border-radius-md: 10px;
+  --border-radius-lg: 16px;
+  --border-radius-xl: 24px;
+  --border-radius-full: 9999px;
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+  --shadow-glow: 0 0 20px rgba(255, 255, 255, 0.15);
+  --shadow-glow-accent: 0 0 20px rgba(255, 255, 255, 0.15);
+  --backdrop-blur: blur(20px);
+  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-normal: 300ms cubic-bezier(0.4, 0, 0.2, 1);
+  --font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg-app);
+}
+
+main {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
