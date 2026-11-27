@@ -136,10 +136,12 @@ impl AgentTool for DxForgeRestoreExecutorTool {
                     format!("Failed to write DX Forge restore execution receipt: {error}")
                 })?);
 
-            event_stream.update_fields(|update| update.title(format!(
-                "Executed DX Forge restore: {}",
-                response.restore.status
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Executed DX Forge restore: {}",
+                    response.restore.status
+                ))
+            });
 
             serde_json::to_string_pretty(&response).map_err(|error| {
                 format!("Failed to serialize DX Forge restore execution response: {error}")

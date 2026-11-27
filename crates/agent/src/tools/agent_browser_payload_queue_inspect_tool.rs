@@ -97,12 +97,14 @@ impl AgentTool for AgentBrowserPayloadQueueInspectTool {
                 format!("Failed to serialize browser queue inspection: {error}")
             })?;
 
-            event_stream.update_fields(|update| update.title(match status {
-                "ready_for_webpreview_import" => "Browser payload queue ready",
-                "missing_queue" => "Browser payload queue is empty",
-                "invalid_queue" => "Browser payload queue needs fixes",
-                _ => "Inspected browser payload queue",
-            }));
+            event_stream.update_fields(|update| {
+                update.title(match status {
+                    "ready_for_webpreview_import" => "Browser payload queue ready",
+                    "missing_queue" => "Browser payload queue is empty",
+                    "invalid_queue" => "Browser payload queue needs fixes",
+                    _ => "Inspected browser payload queue",
+                })
+            });
 
             Ok(output)
         })

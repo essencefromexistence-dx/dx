@@ -142,10 +142,12 @@ impl AgentTool for DxForgeBackupRunnerGateTool {
                     })?);
             }
 
-            event_stream.update_fields(|update| update.title(format!(
-                "Gated DX Forge backup runner: {}",
-                response.validation.status
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Gated DX Forge backup runner: {}",
+                    response.validation.status
+                ))
+            });
 
             serde_json::to_string_pretty(&response).map_err(|error| {
                 format!("Failed to serialize DX Forge backup runner gate response: {error}")

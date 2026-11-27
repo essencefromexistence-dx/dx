@@ -974,6 +974,70 @@ impl ShadcnUiPanel {
         shadcn_payload_for_item(item)
     }
 
+    fn render_ui_sdk_skills_section(&self, cx: &mut Context<Self>) -> AnyElement {
+        const SKILLS: [(&str, &str, &str); 3] = [
+            (
+                "shadcn/ui components",
+                "Build with Button, Card, Dialog, Form, Table, Tabs and the rest of the shadcn/ui SDK.",
+                "Use the shadcn/ui UI SDK (latest Vercel registry). Build the requested UI with shadcn/ui primitives - Button, Card, Dialog, Form, Table, Tabs - and reuse the project's design tokens instead of writing custom primitives.",
+            ),
+            (
+                "Magic UI blocks",
+                "Install and compose Magic UI blocks through the shadcn CLI.",
+                "Use the shadcn/ui UI SDK: add a Magic UI block with `npx shadcn@latest add <block>` and wire it into the current view.",
+            ),
+            (
+                "shadcn add <name>",
+                "Type a registry command in the panel search to install it.",
+                "Use the shadcn CLI: run `npx shadcn@latest add <component>` and import the generated component into the current view.",
+            ),
+        ];
+
+        let rows = SKILLS
+            .into_iter()
+            .enumerate()
+            .map(|(ix, (title, detail, prompt))| {
+                let prompt = prompt.to_string();
+                Button::new(("ui-sdk-skill", ix), title)
+                    .style(ButtonStyle::Subtle)
+                    .size(ButtonSize::Compact)
+                    .tooltip(Tooltip::text(detail))
+                    .on_click(cx.listener(move |panel, _, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(prompt.clone()));
+                        panel.status = Some(format!("Copied UI SDK skill: {title}"));
+                        cx.notify();
+                    }))
+                    .into_any_element()
+            });
+
+        v_flex()
+            .gap_1()
+            .p_2()
+            .border_b_1()
+            .border_color(cx.theme().colors().border)
+            .child(
+                h_flex()
+                    .gap_1()
+                    .items_center()
+                    .child(Label::new("UI SDK").size(LabelSize::Small))
+                    .child(
+                        Label::new(format!(
+                            "shadcn/ui - {} components - agent-ready",
+                            self.items.len()
+                        ))
+                        .size(LabelSize::Small)
+                        .color(Color::Muted),
+                    ),
+            )
+            .child(
+                Label::new("Agent skills - click to copy into the agent prompt")
+                    .size(LabelSize::Small)
+                    .color(Color::Muted),
+            )
+            .children(rows)
+            .into_any_element()
+    }
+
     fn render_item_row(
         &self,
         item: CatalogItem,
@@ -1748,7 +1812,7 @@ impl Render for ShadcnUiPanel {
                                     .items_center()
                                     .flex_1()
                                     .min_w_0()
-                                    .child(Label::new("UI").size(LabelSize::Small).truncate()),
+                                    .child(Label::new("UI SDK").size(LabelSize::Small).truncate()),
                             )
                             .child(
                                 h_flex()
@@ -1817,6 +1881,7 @@ impl Render for ShadcnUiPanel {
                     ),
             )
             .child(self.render_filter_tabs(&filter_counts, cx))
+            .child(self.render_ui_sdk_skills_section(cx))
             .child(
                 div()
                     .id("shadcn-ui-panel-scroll")

@@ -187,10 +187,12 @@ impl AgentTool for DxSerializerRlmExternalExecutionTool {
                     format!("Failed to write DX serializer/RLM external execution receipt: {error}")
                 })?);
 
-            event_stream.update_fields(|update| update.title(format!(
-                "DX serializer/RLM reducer: {}",
-                response.execution.status
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "DX serializer/RLM reducer: {}",
+                    response.execution.status
+                ))
+            });
 
             serde_json::to_string_pretty(&response).map_err(|error| {
                 format!("Failed to serialize DX serializer/RLM external execution: {error}")

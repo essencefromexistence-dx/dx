@@ -151,10 +151,12 @@ impl AgentTool for DxForgeRestoreTargetPlanTool {
                     })?);
             }
 
-            event_stream.update_fields(|update| update.title(format!(
-                "Planned DX Forge restore target: {}",
-                response.validation.status
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Planned DX Forge restore target: {}",
+                    response.validation.status
+                ))
+            });
 
             serde_json::to_string_pretty(&response).map_err(|error| {
                 format!("Failed to serialize DX Forge restore target plan response: {error}")

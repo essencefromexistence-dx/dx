@@ -66,9 +66,8 @@ impl AgentTool for DxCatalogProviderSettingsTool {
                 format!("Failed to serialize DX catalog provider settings preview: {error}")
             })?;
 
-            event_stream.update_fields(
-                |update| update.title("Inspected DX catalog provider settings"),
-            );
+            event_stream
+                .update_fields(|update| update.title("Inspected DX catalog provider settings"));
 
             Ok(output)
         })

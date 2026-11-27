@@ -139,10 +139,12 @@ impl AgentTool for DxSourceAttachmentTool {
                     })?);
             }
 
-            event_stream.update_fields(|update| update.title(format!(
-                "Prepared DX source attachment: {} source(s)",
-                response.summary.source_count
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Prepared DX source attachment: {} source(s)",
+                    response.summary.source_count
+                ))
+            });
 
             serde_json::to_string_pretty(&response).map_err(|error| {
                 format!("Failed to serialize DX source attachment response: {error}")

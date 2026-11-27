@@ -194,8 +194,8 @@ impl AgentTool for DxMetasearchTool {
                     })?);
             }
 
-            event_stream.update_fields(
-                |update| update
+            event_stream.update_fields(|update| {
+                update
                     .title(format!(
                         "Searched DX metasearch: {} result(s)",
                         response.summary.returned_result_count
@@ -214,10 +214,7 @@ impl AgentTool for DxMetasearchTool {
                                             result.title.clone(),
                                             result.url.clone(),
                                         )
-                                        .title(format!(
-                                            "[{}] {}",
-                                            result.citation_id, result.title
-                                        ))
+                                        .title(format!("[{}] {}", result.citation_id, result.title))
                                         .description(
                                             format!("{} ({})", result.snippet, result.engine),
                                         ),
@@ -225,8 +222,8 @@ impl AgentTool for DxMetasearchTool {
                                 )))
                             })
                             .collect::<Vec<_>>(),
-                    ),
-            );
+                    )
+            });
 
             serde_json::to_string_pretty(&response)
                 .map_err(|error| format!("Failed to serialize DX metasearch response: {error}"))

@@ -5,12 +5,12 @@ use collections::HashMap;
 use gpui::{App, Subscription};
 use serde::Deserialize;
 use settings::CommandAliasTarget;
+use settings::SettingsStore;
 pub use settings::{
     AutosaveSetting, BottomDockLayout, EncodingDisplayOptions, InactiveOpacity,
     PaneSplitDirectionHorizontal, PaneSplitDirectionVertical, RegisterSetting,
     RestoreOnStartupBehavior, Settings,
 };
-use settings::SettingsStore;
 
 #[derive(RegisterSetting)]
 pub struct WorkspaceSettings {

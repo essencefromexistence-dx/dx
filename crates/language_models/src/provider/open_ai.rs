@@ -117,8 +117,8 @@ impl State {
         };
 
         cx.spawn(async move |this, cx| {
-            let models = open_ai::list_models(http_client.as_ref(), &api_url, api_key.as_ref())
-                .await?;
+            let models =
+                open_ai::list_models(http_client.as_ref(), &api_url, api_key.as_ref()).await?;
 
             this.update(cx, |this, cx| {
                 this.fetched_models = models;
@@ -416,8 +416,7 @@ impl LanguageModelProvider for OpenAiLanguageModelProvider {
             .filter(|id| id.contains("mini") || id.contains("nano"))
             .max_by(|a, b| a.cmp(b))
             .cloned();
-        let preferred = fast_candidate
-            .or_else(|| pick_preferred_model(&fetched, &["gpt-", "o"]));
+        let preferred = fast_candidate.or_else(|| pick_preferred_model(&fetched, &["gpt-", "o"]));
         let preferred = preferred?;
         self.offered_model(&preferred, cx)
     }
@@ -484,9 +483,7 @@ impl LanguageModelClient for OpenAiLanguageModelProvider {
             Err(error) => return async move { Err(error) }.boxed(),
         };
         let request_limiter = self.request_limiters.for_model(&model.id);
-        if !config.supports_priority() {
-            request.speed = None;
-        }
+        request.speed = request.speed.filter(|speed| model.supports_speed(*speed));
         if config.uses_responses_api() {
             normalize_open_ai_response_thinking_effort(&mut request, &config);
             let request = match into_open_ai_response(
@@ -617,6 +614,7 @@ impl LanguageModelClient for OpenAiLanguageModelProvider {
             .boxed();
         }
 
+        request.speed = request.speed.filter(|speed| model.supports_speed(*speed));
         normalize_open_ai_response_thinking_effort(&mut request, &config);
         let request = match into_open_ai_response(
             request,
@@ -821,6 +819,7 @@ fn language_model(model: &open_ai::Model) -> LanguageModel {
         supports_streaming_tools: true,
         supports_thinking: supports_selectable_thinking_effort(model),
         supports_fast_mode: model.supports_priority(),
+        supports_ultrafast_mode: model.supports_ultrafast(),
         supports_server_side_compaction: model.supports_compaction(),
         supports_explicit_compaction: model.supports_compaction(),
         supported_effort_levels: supported_thinking_effort_levels(model).into(),

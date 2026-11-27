@@ -150,10 +150,12 @@ impl AgentTool for DxForgeBackupExecutorTool {
                     format!("Failed to write DX Forge backup execution receipt: {error}")
                 })?);
 
-            event_stream.update_fields(|update| update.title(format!(
-                "Executed DX Forge backup: {}",
-                response.execution.status
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Executed DX Forge backup: {}",
+                    response.execution.status
+                ))
+            });
 
             serde_json::to_string_pretty(&response).map_err(|error| {
                 format!("Failed to serialize DX Forge backup execution response: {error}")

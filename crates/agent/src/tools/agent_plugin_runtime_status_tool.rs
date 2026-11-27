@@ -197,12 +197,14 @@ impl AgentTool for AgentPluginRuntimeStatusTool {
                 format!("Failed to serialize agent plugin runtime status: {error}")
             })?;
 
-            event_stream.update_fields(|update| update.title(match status {
-                "ready_for_read_only_discovery" => "Agent plugin runtime is discoverable",
-                "workspace_roots_missing" => "Agent plugin runtime is using Zed data roots",
-                "blocked_unmanaged_paths" => "Agent plugin runtime paths need review",
-                _ => "Inspected agent plugin runtime status",
-            }));
+            event_stream.update_fields(|update| {
+                update.title(match status {
+                    "ready_for_read_only_discovery" => "Agent plugin runtime is discoverable",
+                    "workspace_roots_missing" => "Agent plugin runtime is using Zed data roots",
+                    "blocked_unmanaged_paths" => "Agent plugin runtime paths need review",
+                    _ => "Inspected agent plugin runtime status",
+                })
+            });
 
             Ok(output)
         })

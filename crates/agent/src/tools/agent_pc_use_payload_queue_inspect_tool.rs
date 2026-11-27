@@ -91,12 +91,14 @@ impl AgentTool for AgentPcUsePayloadQueueInspectTool {
             let output = serde_json::to_string_pretty(&result)
                 .map_err(|error| format!("Failed to serialize PC-use queue inspection: {error}"))?;
 
-            event_stream.update_fields(|update| update.title(match status {
-                "ready_for_future_pc_use_import" => "Zed PC-use queue ready",
-                "missing_queue" => "Zed PC-use payload queue is empty",
-                "invalid_queue" => "Zed PC-use payload queue needs fixes",
-                _ => "Inspected Zed PC-use payload queue",
-            }));
+            event_stream.update_fields(|update| {
+                update.title(match status {
+                    "ready_for_future_pc_use_import" => "Zed PC-use queue ready",
+                    "missing_queue" => "Zed PC-use payload queue is empty",
+                    "invalid_queue" => "Zed PC-use payload queue needs fixes",
+                    _ => "Inspected Zed PC-use payload queue",
+                })
+            });
 
             Ok(output)
         })

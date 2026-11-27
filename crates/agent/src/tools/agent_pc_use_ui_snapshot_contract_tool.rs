@@ -118,9 +118,7 @@ impl AgentTool for AgentPcUseUiSnapshotContractTool {
                 format!("Failed to serialize PC-use UI snapshot contract: {error}")
             })?;
 
-            event_stream.update_fields(
-                |update| update.title("Inspected Zed UI snapshot contract"),
-            );
+            event_stream.update_fields(|update| update.title("Inspected Zed UI snapshot contract"));
 
             Ok(output)
         })

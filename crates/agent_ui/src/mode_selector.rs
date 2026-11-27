@@ -62,11 +62,11 @@ impl ModeSelector {
         self.connection.current_mode()
     }
 
-        pub fn modes(&self) -> Vec<acp::SessionConfigSelectOption> {
-            self.connection.all_modes()
-        }
+    pub fn modes(&self) -> Vec<acp::SessionConfigSelectOption> {
+        self.connection.all_modes()
+    }
 
-        pub fn set_mode(&mut self, mode: acp::SessionConfigValueId, cx: &mut Context<Self>) {
+    pub fn set_mode(&mut self, mode: acp::SessionConfigValueId, cx: &mut Context<Self>) {
         self.agent_server
             .set_default_mode(Some(mode.clone()), self.fs.clone(), cx);
 

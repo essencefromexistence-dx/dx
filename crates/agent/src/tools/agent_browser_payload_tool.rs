@@ -143,11 +143,13 @@ impl AgentTool for AgentBrowserPayloadTool {
             let output = serde_json::to_string_pretty(&result)
                 .map_err(|error| format!("Failed to serialize browser payload: {error}"))?;
 
-            event_stream.update_fields(|update| update.title(if valid {
-                "Composed browser action payload"
-            } else {
-                "Browser action payload needs fixes"
-            }));
+            event_stream.update_fields(|update| {
+                update.title(if valid {
+                    "Composed browser action payload"
+                } else {
+                    "Browser action payload needs fixes"
+                })
+            });
 
             if valid { Ok(output) } else { Err(output) }
         })

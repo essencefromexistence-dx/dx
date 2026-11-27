@@ -143,11 +143,13 @@ impl AgentTool for AgentPcUsePayloadTool {
             let output = serde_json::to_string_pretty(&result)
                 .map_err(|error| format!("Failed to serialize PC-use payload: {error}"))?;
 
-            event_stream.update_fields(|update| update.title(if valid {
-                "Composed Zed PC-use payload"
-            } else {
-                "Zed PC-use payload needs fixes"
-            }));
+            event_stream.update_fields(|update| {
+                update.title(if valid {
+                    "Composed Zed PC-use payload"
+                } else {
+                    "Zed PC-use payload needs fixes"
+                })
+            });
 
             if valid { Ok(output) } else { Err(output) }
         })

@@ -155,8 +155,8 @@ impl AgentTool for DxMetasearchSourceExtractTool {
                 .clone()
                 .or_else(|| response.request.source_id.clone())
                 .unwrap_or_else(|| response.request.url.clone());
-            event_stream.update_fields(
-                |update| update
+            event_stream.update_fields(|update| {
+                update
                     .title(format!(
                         "Extracted DX source: {} char(s)",
                         response.content.extracted_chars
@@ -166,17 +166,16 @@ impl AgentTool for DxMetasearchSourceExtractTool {
                     // wraps a `Box<Content>`.
                     .content(vec![acp_v2::ToolCallContent::Content(Box::new(
                         acp_v2::Content::new(acp_v2::ContentBlock::ResourceLink(
-                            acp_v2::ResourceLink::new(title, response.request.url.clone()).description(
-                                format!(
+                            acp_v2::ResourceLink::new(title, response.request.url.clone())
+                                .description(format!(
                                     "{} char(s), about {} token(s), kind {}",
                                     response.content.extracted_chars,
                                     response.content.estimated_tokens,
                                     response.content.kind
-                                ),
-                            ),
+                                )),
                         )),
-                    ))]),
-            );
+                    ))])
+            });
 
             serde_json::to_string_pretty(&response).map_err(|error| {
                 format!("Failed to serialize DX metasearch source extract response: {error}")

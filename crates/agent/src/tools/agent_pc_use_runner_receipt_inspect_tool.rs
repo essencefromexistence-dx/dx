@@ -102,12 +102,14 @@ impl AgentTool for AgentPcUseRunnerReceiptInspectTool {
                 format!("Failed to serialize PC-use receipt inspection: {error}")
             })?;
 
-            event_stream.update_fields(|update| update.title(match status {
-                "has_ready_runner_receipt" => "Zed PC-use runner receipt is ready",
-                "has_blocked_runner_receipt" => "Zed PC-use runner receipt is blocked",
-                "empty" => "No Zed PC-use runner receipts yet",
-                _ => "Inspected Zed PC-use runner receipts",
-            }));
+            event_stream.update_fields(|update| {
+                update.title(match status {
+                    "has_ready_runner_receipt" => "Zed PC-use runner receipt is ready",
+                    "has_blocked_runner_receipt" => "Zed PC-use runner receipt is blocked",
+                    "empty" => "No Zed PC-use runner receipts yet",
+                    _ => "Inspected Zed PC-use runner receipts",
+                })
+            });
 
             Ok(output)
         })

@@ -136,9 +136,7 @@ impl AgentTool for AgentPcUseTargetManifestTool {
             let output = serde_json::to_string_pretty(&result)
                 .map_err(|error| format!("Failed to serialize PC-use target manifest: {error}"))?;
 
-            event_stream.update_fields(
-                |update| update.title("Inspected Zed PC-use targets"),
-            );
+            event_stream.update_fields(|update| update.title("Inspected Zed PC-use targets"));
 
             Ok(output)
         })

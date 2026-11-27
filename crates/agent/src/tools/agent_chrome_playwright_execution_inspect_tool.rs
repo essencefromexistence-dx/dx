@@ -99,12 +99,14 @@ impl AgentTool for AgentChromePlaywrightExecutionInspectTool {
                 format!("Failed to serialize Chrome adapter execution inspection: {error}")
             })?;
 
-            event_stream.update_fields(|update| update.title(match status {
-                "has_recent_execution_receipts" => "Chrome adapter execution receipts found",
-                "has_requests_without_receipts" => "Chrome adapter requests need receipts",
-                "empty" => "No Chrome adapter executions yet",
-                _ => "Inspected Chrome adapter executions",
-            }));
+            event_stream.update_fields(|update| {
+                update.title(match status {
+                    "has_recent_execution_receipts" => "Chrome adapter execution receipts found",
+                    "has_requests_without_receipts" => "Chrome adapter requests need receipts",
+                    "empty" => "No Chrome adapter executions yet",
+                    _ => "Inspected Chrome adapter executions",
+                })
+            });
 
             Ok(output)
         })

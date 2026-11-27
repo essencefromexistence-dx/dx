@@ -297,7 +297,6 @@ impl PickerDelegate for RepositorySelectorDelegate {
                     .unwrap_or(0);
                 this.delegate.filtered_repositories = sorted_repositories;
                 this.delegate.set_selected_index(selected_index, window, cx);
-                cx.notify();
             })
             .ok();
         })

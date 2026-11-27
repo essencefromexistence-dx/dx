@@ -180,10 +180,12 @@ impl AgentTool for DxSerializerRlmExecutionPreviewTool {
                     })?);
             }
 
-            event_stream.update_fields(|update| update.title(format!(
-                "Previewed DX serializer/RLM reducer run: {}",
-                response.preview.status
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Previewed DX serializer/RLM reducer run: {}",
+                    response.preview.status
+                ))
+            });
 
             serde_json::to_string_pretty(&response).map_err(|error| {
                 format!("Failed to serialize DX serializer/RLM execution preview: {error}")

@@ -137,10 +137,9 @@ impl AgentTool for DxMediaToolRunnerTool {
                     format!("Failed to write DX media execution receipt: {error}")
                 })?);
 
-            event_stream.update_fields(
-                |update| update
-                    .title(format!("DX media tool: {}", response.execution.status)),
-            );
+            event_stream.update_fields(|update| {
+                update.title(format!("DX media tool: {}", response.execution.status))
+            });
 
             serde_json::to_string_pretty(&response).map_err(|error| {
                 format!("Failed to serialize DX media execution response: {error}")

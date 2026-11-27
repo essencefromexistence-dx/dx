@@ -167,10 +167,12 @@ impl AgentTool for DxForgeRestoreApprovalTool {
                     })?);
             }
 
-            event_stream.update_fields(|update| update.title(format!(
-                "Captured DX Forge restore approval: {}",
-                response.validation.status
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Captured DX Forge restore approval: {}",
+                    response.validation.status
+                ))
+            });
 
             serde_json::to_string_pretty(&response).map_err(|error| {
                 format!("Failed to serialize DX Forge restore approval response: {error}")

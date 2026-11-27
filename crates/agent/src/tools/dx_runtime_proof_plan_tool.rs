@@ -168,10 +168,12 @@ impl AgentTool for DxRuntimeProofPlanTool {
                     })?);
             }
 
-            event_stream.update_fields(|update| update.title(format!(
-                "Planned DX runtime proof: {}",
-                response.status.status
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Planned DX runtime proof: {}",
+                    response.status.status
+                ))
+            });
 
             serde_json::to_string_pretty(&response)
                 .map_err(|error| format!("Failed to serialize DX runtime proof plan: {error}"))

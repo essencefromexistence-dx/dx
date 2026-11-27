@@ -1148,7 +1148,7 @@ async fn heuristic_syntactic_expand(
                 ..node_range.start.row)
                 .rev()
                 .find(|row| {
-                    is_line_blank_or_indented_less(indent_level, *row, tab_size, &snapshot.clone())
+                    is_line_blank_or_indented_less(indent_level, *row, tab_size, &snapshot)
                 })
             else {
                 return Some(node_row_range);
@@ -1160,7 +1160,7 @@ async fn heuristic_syntactic_expand(
                     snapshot.row_count(),
                 ))
                 .find(|row| {
-                    is_line_blank_or_indented_less(indent_level, *row, tab_size, &snapshot.clone())
+                    is_line_blank_or_indented_less(indent_level, *row, tab_size, &snapshot)
                 })
             else {
                 return Some(node_row_range);

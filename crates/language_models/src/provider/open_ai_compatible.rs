@@ -781,10 +781,7 @@ mod tests {
             custom_headers: CustomHeaders::default(),
         });
 
-    fn resolve_test_settings<'a>(
-        _: &'a str,
-        _: &'a App,
-    ) -> Option<&'a OpenAiCompatibleSettings> {
+    fn resolve_test_settings<'a>(_: &'a str, _: &'a App) -> Option<&'a OpenAiCompatibleSettings> {
         Some(&TEST_SETTINGS)
     }
 
@@ -821,9 +818,7 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn compatible_models_fetch_parses_openai_list_shape(
-        _cx: &mut gpui::TestAppContext,
-    ) {
+    async fn compatible_models_fetch_parses_openai_list_shape(_cx: &mut gpui::TestAppContext) {
         use http_client::{FakeHttpClient, Response};
 
         let client = FakeHttpClient::create(|request| async move {
@@ -854,9 +849,7 @@ mod tests {
     }
 
     #[gpui::test]
-    async fn fetched_models_merge_with_settings_and_lead_defaults(
-        cx: &mut gpui::TestAppContext,
-    ) {
+    async fn fetched_models_merge_with_settings_and_lead_defaults(cx: &mut gpui::TestAppContext) {
         use http_client::{FakeHttpClient, Response};
 
         let http_client: Arc<dyn HttpClient> = FakeHttpClient::create(|_| async move {
@@ -918,16 +911,18 @@ mod tests {
         assert_eq!(default_id.as_deref(), Some("live-model"));
         // A live-only model resolves for completion.
         cx.read(|cx| {
-            assert!(provider
-                .config(
-                    &provider
-                        .provided_models(cx)
-                        .into_iter()
-                        .find(|model| model.id().0.as_ref() == "live-model")
-                        .unwrap(),
-                    cx
-                )
-                .is_ok());
+            assert!(
+                provider
+                    .config(
+                        &provider
+                            .provided_models(cx)
+                            .into_iter()
+                            .find(|model| model.id().0.as_ref() == "live-model")
+                            .unwrap(),
+                        cx
+                    )
+                    .is_ok()
+            );
         });
     }
 }

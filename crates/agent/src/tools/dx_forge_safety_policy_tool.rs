@@ -152,10 +152,12 @@ impl AgentTool for DxForgeSafetyPolicyTool {
                     })?);
             }
 
-            event_stream.update_fields(|update| update.title(format!(
-                "Planned DX Forge safety: {}",
-                response.policy.status
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Planned DX Forge safety: {}",
+                    response.policy.status
+                ))
+            });
 
             serde_json::to_string_pretty(&response).map_err(|error| {
                 format!("Failed to serialize DX Forge safety policy response: {error}")

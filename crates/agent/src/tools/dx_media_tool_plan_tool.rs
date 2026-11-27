@@ -152,10 +152,12 @@ impl AgentTool for DxMediaToolPlanTool {
                     })?);
             }
 
-            event_stream.update_fields(|update| update.title(format!(
-                "Planned DX media tool: {}",
-                response.action_plan.status
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Planned DX media tool: {}",
+                    response.action_plan.status
+                ))
+            });
 
             serde_json::to_string_pretty(&response)
                 .map_err(|error| format!("Failed to serialize DX media tool plan: {error}"))

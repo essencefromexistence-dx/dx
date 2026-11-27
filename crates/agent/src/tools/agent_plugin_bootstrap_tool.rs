@@ -115,8 +115,8 @@ impl AgentTool for AgentPluginBootstrapTool {
             let output = serde_json::to_string_pretty(&result)
                 .map_err(|error| format!("Failed to serialize bootstrap result: {error}"))?;
 
-            event_stream.update_fields(
-                |update| update.title(
+            event_stream.update_fields(|update| {
+                update.title(
                     if result
                         .pointer("/result/applied")
                         .and_then(Value::as_bool)
@@ -126,8 +126,8 @@ impl AgentTool for AgentPluginBootstrapTool {
                     } else {
                         "Planned agent plugin runtime setup"
                     },
-                ),
-            );
+                )
+            });
 
             Ok(output)
         })

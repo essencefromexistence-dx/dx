@@ -137,10 +137,12 @@ impl AgentTool for DxMediaToolRunnerGateTool {
                     })?);
             }
 
-            event_stream.update_fields(|update| update.title(format!(
-                "Gated DX media runner: {}",
-                response.validation.status
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Gated DX media runner: {}",
+                    response.validation.status
+                ))
+            });
 
             serde_json::to_string_pretty(&response).map_err(|error| {
                 format!("Failed to serialize DX media runner gate response: {error}")

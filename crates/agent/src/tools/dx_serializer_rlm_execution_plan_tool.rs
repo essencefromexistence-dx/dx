@@ -169,10 +169,12 @@ impl AgentTool for DxSerializerRlmExecutionPlanTool {
                     })?);
             }
 
-            event_stream.update_fields(|update| update.title(format!(
-                "Planned DX serializer/RLM execution: {}",
-                response.approval.status
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Planned DX serializer/RLM execution: {}",
+                    response.approval.status
+                ))
+            });
 
             serde_json::to_string_pretty(&response).map_err(|error| {
                 format!("Failed to serialize DX serializer/RLM execution plan: {error}")

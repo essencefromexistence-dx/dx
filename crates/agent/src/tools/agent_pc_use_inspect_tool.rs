@@ -82,9 +82,7 @@ impl AgentTool for AgentPcUseInspectTool {
             let output = serde_json::to_string_pretty(&result)
                 .map_err(|error| format!("Failed to serialize Zed window context: {error}"))?;
 
-            event_stream.update_fields(
-                |update| update.title("Inspected Zed window context"),
-            );
+            event_stream.update_fields(|update| update.title("Inspected Zed window context"));
 
             Ok(output)
         })

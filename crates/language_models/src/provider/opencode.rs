@@ -1,12 +1,13 @@
-use anyhow::{Context as _, Result, anyhow, bail};
+use crate::provider::model_catalog_cache;
+use anyhow::{Result, anyhow};
 use collections::{BTreeMap, HashMap};
 use credentials_provider::CredentialsProvider;
 use fs::Fs;
-use futures::{AsyncReadExt, FutureExt, StreamExt, future::BoxFuture};
+use futures::{FutureExt, StreamExt, future::BoxFuture};
 use gpui::{
     App, AsyncApp, BackgroundExecutor, Context, Entity, SharedString, Task, TaskExt, Window,
 };
-use http_client::{AsyncBody, CustomHeaders, HttpClient, Method, Request, http};
+use http_client::{AsyncBody, CustomHeaders, HttpClient, http};
 use language_model::{
     ApiKeyState, AuthenticateError, EnvVar, IconOrSvg, InlineDescription, LanguageModel,
     LanguageModelClient, LanguageModelCompletionError, LanguageModelCompletionStream,
@@ -23,7 +24,7 @@ use settings::{Settings, SettingsStore, update_settings_file};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, LazyLock},
-    time::{Duration, SystemTime},
+    time::Duration,
 };
 use strum::IntoEnumIterator;
 use ui::{
@@ -71,7 +72,7 @@ const GO_INVENTORY_DEFAULT_CONTEXT: u64 = 200_000;
 const MODEL_CATALOG_RESPONSE_LIMIT_BYTES: u64 = 8 * 1024 * 1024;
 const MODEL_CATALOG_FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 const MODEL_CATALOG_DISK_FRESHNESS: Duration = Duration::from_secs(5 * 60);
-const MODEL_CATALOG_REFRESH_INTERVAL: Duration = Duration::from_secs(60 * 60);
+const MODEL_CATALOG_REFRESH_INTERVAL: Duration = model_catalog_cache::REFRESH_INTERVAL;
 pub(crate) const RESERVED_HEADER_NAMES: &[&str] = &[OPENCODE_SESSION_HEADER_NAME];
 
 /// Test-only helpers: the non-test code paths use `model_id()` instead.
@@ -212,7 +213,7 @@ impl State {
         let cache_path = self.cache_path.clone();
         let executor = cx.background_executor().clone();
         self.fetch_models_task = Some(cx.spawn(async move |this, cx| {
-            let cached_catalog = load_cached_catalog(fs.as_ref(), &cache_path).await;
+            let cached_catalog = load_cached_catalog(fs.clone(), &cache_path, &executor).await;
             if let Ok(Some((catalog, _))) = &cached_catalog {
                 let results = catalog_results(Ok(catalog));
                 this.update(cx, |this, cx| {
@@ -237,14 +238,8 @@ impl State {
                 return;
             }
 
-            let catalog = fetch_model_catalog(http_client.clone(), executor.clone()).await;
-            let results = catalog_results(catalog.as_ref().map(String::as_str));
-            if results.iter().all(|(_, result)| result.is_ok())
-                && let Ok(catalog) = catalog
-                && let Err(error) = store_cached_catalog(fs.as_ref(), cache_path, catalog).await
-            {
-                log::warn!("Failed to cache OpenCode model catalog: {error:#}");
-            }
+            let results =
+                refresh_catalog(http_client.as_ref(), &executor, fs.as_ref(), &cache_path).await;
             // Live Go inventory, merged into the Go discovered set: the rich
             // catalog is a snapshot, this endpoint is authoritative for current
             // ids. Failures only log; the catalog results above still apply.
@@ -286,15 +281,9 @@ impl State {
         self.refresh_models_task = Some(cx.spawn(async move |this, cx| {
             loop {
                 executor.timer(MODEL_CATALOG_REFRESH_INTERVAL).await;
-                let catalog = fetch_model_catalog(http_client.clone(), executor.clone()).await;
-                let results = catalog_results(catalog.as_ref().map(String::as_str));
-                if results.iter().all(|(_, result)| result.is_ok())
-                    && let Ok(catalog) = catalog
-                    && let Err(error) =
-                        store_cached_catalog(fs.as_ref(), cache_path.clone(), catalog).await
-                {
-                    log::warn!("Failed to cache OpenCode model catalog: {error:#}");
-                }
+                let results =
+                    refresh_catalog(http_client.as_ref(), &executor, fs.as_ref(), &cache_path)
+                        .await;
                 let inventory = fetch_go_inventory(http_client.clone(), executor.clone()).await;
                 if this
                     .update(cx, |this, cx| {
@@ -335,46 +324,48 @@ impl State {
 fn catalog_results(
     catalog: Result<&str, &anyhow::Error>,
 ) -> [(OpenCodeSubscription, Result<Vec<DiscoveredModel>>); 3] {
-    [OpenCodeSubscription::Zen, OpenCodeSubscription::Go, OpenCodeSubscription::Free].map(
-        |subscription| {
-            let result = catalog
-                .map_err(|error| anyhow!("{error:#}"))
-                .and_then(|catalog| parse_discovered_models(catalog, subscription));
-            if let Err(error) = &result {
-                log::warn!(
-                    "Failed to fetch OpenCode {} models: {error:#}",
-                    subscription.display_name()
-                );
-            }
-            (subscription, result)
-        },
-    )
+    [
+        OpenCodeSubscription::Zen,
+        OpenCodeSubscription::Go,
+        OpenCodeSubscription::Free,
+    ]
+    .map(|subscription| {
+        let result = catalog
+            .map_err(|error| anyhow!("{error:#}"))
+            .and_then(|catalog| parse_discovered_models(catalog, subscription));
+        if let Err(error) = &result {
+            log::warn!(
+                "Failed to fetch OpenCode {} models: {error:#}",
+                subscription.display_name()
+            );
+        }
+        (subscription, result)
+    })
 }
 
-async fn load_cached_catalog(fs: &dyn Fs, path: &Path) -> Result<Option<(String, bool)>> {
-    let Some(metadata) = fs.metadata(path).await? else {
+async fn load_cached_catalog(
+    fs: Arc<dyn Fs>,
+    path: &Path,
+    executor: &BackgroundExecutor,
+) -> Result<Option<(String, bool)>> {
+    let Some((catalog, is_fresh)) = model_catalog_cache::load_cached(fs, path, executor).await?
+    else {
         return Ok(None);
     };
-    let catalog = fs.load(path).await?;
-    for subscription in
-        [OpenCodeSubscription::Zen, OpenCodeSubscription::Go, OpenCodeSubscription::Free]
-    {
+    for subscription in [
+        OpenCodeSubscription::Zen,
+        OpenCodeSubscription::Go,
+        OpenCodeSubscription::Free,
+    ] {
         parse_discovered_models(&catalog, subscription)?;
     }
-    let is_fresh = SystemTime::now()
-        .duration_since(metadata.mtime.timestamp_for_user())
-        .is_ok_and(|age| age < MODEL_CATALOG_DISK_FRESHNESS);
     Ok(Some((catalog, is_fresh)))
 }
 
 async fn store_cached_catalog(fs: &dyn Fs, path: PathBuf, catalog: String) -> Result<()> {
     let mut catalog = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&catalog)?;
     catalog.retain(|provider, _| matches!(provider.as_str(), "opencode" | "opencode-go"));
-    if let Some(parent) = path.parent() {
-        fs.create_dir(parent).await?;
-    }
-    fs.atomic_write(path, serde_json::to_string(&catalog)?)
-        .await
+    model_catalog_cache::store_cached(fs, path, serde_json::to_string(&catalog)?).await
 }
 
 fn apply_discovery_results(
@@ -499,9 +490,11 @@ impl OpenCodeLanguageModelProvider {
         }
 
         let discovered_models = &self.state.read(cx).discovered_models;
-        for subscription in
-            [OpenCodeSubscription::Zen, OpenCodeSubscription::Go, OpenCodeSubscription::Free]
-        {
+        for subscription in [
+            OpenCodeSubscription::Zen,
+            OpenCodeSubscription::Go,
+            OpenCodeSubscription::Free,
+        ] {
             if Self::subscription_enabled(subscription, cx) {
                 if let Some(discovered) = discovered_models.get(&subscription) {
                     for model in discovered {
@@ -659,10 +652,7 @@ impl OpenCodeLanguageModelProvider {
         let state = self.state.read(cx);
         let discovered = state.discovered_models.get(&subscription)?;
         let preferred_id = tier.to_model(subscription).id().to_string();
-        if let Some(live) = discovered
-            .iter()
-            .find(|d| d.model.id() == preferred_id)
-        {
+        if let Some(live) = discovered.iter().find(|d| d.model.id() == preferred_id) {
             return Some(language_model(live, subscription));
         }
         discovered
@@ -771,11 +761,9 @@ impl LanguageModelProvider for OpenCodeLanguageModelProvider {
             // If both Go and Zen are enabled, prefer Go since it's not pay-as-you-go.
             // Live inventory first so the AI screen/panel header reflects fetched
             // models; hardcoded tier is offline fallback only.
-            if let Some(live) = self.live_default_model(
-                OpenCodeTier::default_go(),
-                OpenCodeSubscription::Go,
-                cx,
-            ) {
+            if let Some(live) =
+                self.live_default_model(OpenCodeTier::default_go(), OpenCodeSubscription::Go, cx)
+            {
                 return Some(live);
             }
             Some(self.create_tier_model(OpenCodeTier::default_go(), OpenCodeSubscription::Go))
@@ -817,11 +805,9 @@ impl LanguageModelProvider for OpenCodeLanguageModelProvider {
             }
             Some(self.create_tier_model(OpenCodeTier::default_go_fast(), OpenCodeSubscription::Go))
         } else if Self::subscription_available(OpenCodeSubscription::Zen, has_real_key, cx) {
-            if let Some(live) = self.live_default_model(
-                OpenCodeTier::default_fast(),
-                OpenCodeSubscription::Zen,
-                cx,
-            ) {
+            if let Some(live) =
+                self.live_default_model(OpenCodeTier::default_fast(), OpenCodeSubscription::Zen, cx)
+            {
                 return Some(live);
             }
             Some(self.create_tier_model(OpenCodeTier::default_fast(), OpenCodeSubscription::Zen))
@@ -883,9 +869,11 @@ impl LanguageModelProvider for OpenCodeLanguageModelProvider {
         // Inserted SECOND so fetched inventory overwrites the static fallback
         // above wherever both know a model id.
         let discovered_models = &self.state.read(cx).discovered_models;
-        for subscription in
-            [OpenCodeSubscription::Zen, OpenCodeSubscription::Go, OpenCodeSubscription::Free]
-        {
+        for subscription in [
+            OpenCodeSubscription::Zen,
+            OpenCodeSubscription::Go,
+            OpenCodeSubscription::Free,
+        ] {
             if Self::subscription_available(subscription, has_real_key, cx) {
                 if let Some(discovered) = discovered_models.get(&subscription) {
                     for model in discovered {
@@ -1171,17 +1159,21 @@ fn parse_discovered_models(
     opencode::catalog::parse_model_catalog(rich_catalog, subscription, None)
 }
 
-async fn fetch_model_catalog(
-    client: Arc<dyn HttpClient>,
-    executor: BackgroundExecutor,
-) -> Result<String> {
-    let fetch = fetch_catalog_resource(client.as_ref(), RICH_MODEL_CATALOG_URL).fuse();
-    let timeout = executor.timer(MODEL_CATALOG_FETCH_TIMEOUT).fuse();
-    futures::pin_mut!(fetch, timeout);
-    futures::select_biased! {
-        result = fetch => result,
-        _ = timeout => bail!("OpenCode model catalog request timed out"),
+async fn refresh_catalog(
+    client: &dyn HttpClient,
+    executor: &BackgroundExecutor,
+    fs: &dyn Fs,
+    path: &Path,
+) -> [(OpenCodeSubscription, Result<Vec<DiscoveredModel>>); 3] {
+    let catalog = model_catalog_cache::fetch(client, executor, RICH_MODEL_CATALOG_URL).await;
+    let results = catalog_results(catalog.as_ref().map(String::as_str));
+    if results.iter().all(|(_, result)| result.is_ok())
+        && let Ok(catalog) = catalog
+        && let Err(error) = store_cached_catalog(fs, path.to_path_buf(), catalog).await
+    {
+        log::warn!("Failed to cache OpenCode model catalog: {error:#}");
     }
+    results
 }
 
 /// Live Go model inventory from the Zen Go endpoint (OPENCODE.md). Unlike the
@@ -1515,6 +1507,7 @@ mod tests {
     use http_client::{FakeHttpClient, Response};
     use language_model::{LanguageModelRequestMessage, MessageContent, Role};
     use parking_lot::Mutex;
+    use std::time::SystemTime;
 
     fn test_catalog() -> &'static str {
         r#"{
@@ -1663,10 +1656,11 @@ mod tests {
             .await
             .unwrap();
 
-        let (catalog, is_fresh) = load_cached_catalog(fs.as_ref(), &cache_path)
-            .await
-            .unwrap()
-            .unwrap();
+        let (catalog, is_fresh) =
+            load_cached_catalog(fs.clone(), &cache_path, &cx.background_executor)
+                .await
+                .unwrap()
+                .unwrap();
 
         assert!(is_fresh);
         assert_eq!(catalog, test_catalog());
@@ -1680,7 +1674,11 @@ mod tests {
             .await
             .unwrap();
 
-        assert!(load_cached_catalog(fs.as_ref(), &cache_path).await.is_err());
+        assert!(
+            load_cached_catalog(fs.clone(), &cache_path, &cx.background_executor)
+                .await
+                .is_err()
+        );
         assert_eq!(fs.load(&cache_path).await.unwrap(), "not json");
     }
 
@@ -1930,7 +1928,8 @@ mod tests {
     }
 
     #[test]
-    fn test_discovery_filters_deprecated_status_per_subscription() -> Result<()> {        for (zen_status, go_status, zen_count, go_count, free_count) in [
+    fn test_discovery_filters_deprecated_status_per_subscription() -> Result<()> {
+        for (zen_status, go_status, zen_count, go_count, free_count) in [
             (Some("deprecated"), None, 0, 1, 0),
             (None, Some("deprecated"), 1, 0, 0),
             (Some("active"), Some("preview"), 1, 1, 0),

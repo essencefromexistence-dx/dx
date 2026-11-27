@@ -1293,6 +1293,9 @@ impl CompletionsMenu {
             return None;
         };
         let multiline_docs = match completion.documentation.as_ref() {
+            Some(CompletionDocumentation::NonInteractiveMarkdown(source)) => {
+                div().child(markdown::MarkdownLabel(source.clone()))
+            }
             Some(CompletionDocumentation::MultiLinePlainText(text)) => div().child(text.clone()),
             Some(CompletionDocumentation::SingleLineAndMultiLinePlainText {
                 plain_text: Some(text),

@@ -171,10 +171,12 @@ impl AgentTool for DxSerializerRlmReducedContextTool {
                     })?);
             }
 
-            event_stream.update_fields(|update| update.title(format!(
-                "Wrote DX reduced context: {}",
-                response.reduction.status
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Wrote DX reduced context: {}",
+                    response.reduction.status
+                ))
+            });
 
             serde_json::to_string_pretty(&response).map_err(|error| {
                 format!("Failed to serialize DX serializer/RLM reduced context: {error}")

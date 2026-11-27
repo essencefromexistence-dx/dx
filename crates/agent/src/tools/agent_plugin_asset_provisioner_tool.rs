@@ -133,15 +133,15 @@ impl AgentTool for AgentPluginAssetProvisionerTool {
                 format!("Failed to serialize asset provisioning result: {error}")
             })?;
 
-            event_stream.update_fields(|update| update.title(
-                if input.copy_dx_chrome_extension {
+            event_stream.update_fields(|update| {
+                update.title(if input.copy_dx_chrome_extension {
                     "Provisioned DX Chrome extension"
                 } else if input.write_asset_receipt {
                     "Wrote agent plugin asset receipt"
                 } else {
                     "Planned agent plugin assets"
-                },
-            ));
+                })
+            });
 
             Ok(output)
         })

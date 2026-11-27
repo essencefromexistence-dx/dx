@@ -184,10 +184,12 @@ impl AgentTool for DxRuntimeProofImportTool {
                 response.status_receipt = Some(status_receipt);
             }
 
-            event_stream.update_fields(|update| update.title(format!(
-                "Imported DX runtime proof: {}",
-                response.validation.status
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Imported DX runtime proof: {}",
+                    response.validation.status
+                ))
+            });
 
             serde_json::to_string_pretty(&response)
                 .map_err(|error| format!("Failed to serialize DX runtime proof import: {error}"))

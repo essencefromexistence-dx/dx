@@ -82,9 +82,8 @@ impl AgentTool for AgentPcUseTargetSnapshotTool {
             let output = serde_json::to_string_pretty(&result)
                 .map_err(|error| format!("Failed to serialize PC-use target snapshot: {error}"))?;
 
-            event_stream.update_fields(
-                |update| update.title("Inspected Zed PC-use target snapshot"),
-            );
+            event_stream
+                .update_fields(|update| update.title("Inspected Zed PC-use target snapshot"));
 
             Ok(output)
         })

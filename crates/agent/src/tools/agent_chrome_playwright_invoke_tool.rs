@@ -129,13 +129,13 @@ impl AgentTool for AgentChromePlaywrightInvokeTool {
 
             if !input.execute_adapter || status != "ready_to_execute" {
                 let output = invocation.output(&input, timeout_ms, readiness, None, None, false)?;
-                event_stream.update_fields(|update| update.title(
-                    if status == "ready_to_execute" {
+                event_stream.update_fields(|update| {
+                    update.title(if status == "ready_to_execute" {
                         "Chrome adapter invocation ready"
                     } else {
                         "Chrome adapter invocation blocked"
-                    },
-                ));
+                    })
+                });
                 return if status == "ready_to_execute" || !input.execute_adapter {
                     Ok(output)
                 } else {
@@ -193,9 +193,7 @@ impl AgentTool for AgentChromePlaywrightInvokeTool {
                 true,
             )?;
 
-            event_stream.update_fields(
-                |update| update.title("Invoked Chrome Playwright adapter"),
-            );
+            event_stream.update_fields(|update| update.title("Invoked Chrome Playwright adapter"));
 
             Ok(output)
         })

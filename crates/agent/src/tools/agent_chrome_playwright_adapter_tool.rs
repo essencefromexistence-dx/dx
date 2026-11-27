@@ -107,13 +107,13 @@ impl AgentTool for AgentChromePlaywrightAdapterTool {
                 format!("Failed to serialize Chrome Playwright adapter result: {error}")
             })?;
 
-            event_stream.update_fields(|update| update.title(
-                if input.write_adapter_files {
+            event_stream.update_fields(|update| {
+                update.title(if input.write_adapter_files {
                     "Prepared Chrome Playwright adapter"
                 } else {
                     "Planned Chrome Playwright adapter"
-                },
-            ));
+                })
+            });
 
             Ok(output)
         })

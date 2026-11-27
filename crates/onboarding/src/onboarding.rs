@@ -653,6 +653,17 @@ impl Onboarding {
     }
 }
 
+/// The pinned header and the scrolling body share this so they stay aligned.
+#[allow(dead_code)] // Upstream onboarding body is intentionally unsurfaced in Dx.
+fn content_column() -> Div {
+    v_flex()
+        .min_w_0()
+        .max_w(rems_from_px(780_f32))
+        .w_full()
+        .mx_auto()
+        .px_12()
+}
+
 impl Render for Onboarding {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()

@@ -157,10 +157,12 @@ impl AgentTool for DxSerializerRlmRunnerGateTool {
                     })?);
             }
 
-            event_stream.update_fields(|update| update.title(format!(
-                "Gated DX serializer/RLM runner: {}",
-                response.validation.status
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Gated DX serializer/RLM runner: {}",
+                    response.validation.status
+                ))
+            });
 
             serde_json::to_string_pretty(&response).map_err(|error| {
                 format!("Failed to serialize DX serializer/RLM runner gate: {error}")

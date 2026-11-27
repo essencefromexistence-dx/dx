@@ -181,10 +181,12 @@ impl AgentTool for DxMetasearchStatusTool {
                     })?);
             }
 
-            event_stream.update_fields(|update| update.title(format!(
-                "Inspected DX metasearch: {} engine(s), status {}",
-                response.engine_summary.catalog_count, response.service.status
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Inspected DX metasearch: {} engine(s), status {}",
+                    response.engine_summary.catalog_count, response.service.status
+                ))
+            });
 
             serde_json::to_string_pretty(&response).map_err(|error| {
                 format!("Failed to serialize DX metasearch status response: {error}")

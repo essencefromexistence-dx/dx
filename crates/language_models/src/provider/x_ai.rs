@@ -15,10 +15,10 @@ use language_model::{
     LanguageModelRequest, LanguageModelToolChoiceSupport, ModelRateLimiters,
     PromptCompactionStrategy, ProviderSettingsView, RateLimiter, env_var, unavailable_error,
 };
+use serde::Deserialize;
 pub use settings::XaiAvailableModel as AvailableModel;
 use settings::{Settings, SettingsStore};
 use std::sync::{Arc, LazyLock};
-use serde::Deserialize;
 use ui::IconName;
 use x_ai::XAI_API_URL;
 
@@ -520,10 +520,7 @@ fn language_model(model: &x_ai::Model) -> LanguageModel {
 /// highest version since xAI ids embed version suffixes.
 fn pick_preferred_model(models: &[String], preferred_prefixes: &[&str]) -> Option<String> {
     for prefix in preferred_prefixes {
-        let candidate = models
-            .iter()
-            .filter(|m| m.starts_with(prefix))
-            .max();
+        let candidate = models.iter().filter(|m| m.starts_with(prefix)).max();
         if let Some(model) = candidate {
             return Some(model.clone());
         }
@@ -582,14 +579,15 @@ async fn list_models(
         })?;
 
     let host = request.uri().host().unwrap_or(api_url).to_owned();
-    let mut response = client
-        .send(request)
-        .await
-        .map_err(|error| LanguageModelCompletionError::HttpSend {
-            provider: PROVIDER_NAME,
-            host,
-            error,
-        })?;
+    let mut response =
+        client
+            .send(request)
+            .await
+            .map_err(|error| LanguageModelCompletionError::HttpSend {
+                provider: PROVIDER_NAME,
+                host,
+                error,
+            })?;
 
     let mut body = String::new();
     response
@@ -610,13 +608,12 @@ async fn list_models(
         ));
     }
 
-    let parsed: ListModelsResponse =
-        serde_json::from_str(&body).map_err(|error| {
-            LanguageModelCompletionError::DeserializeResponse {
-                provider: PROVIDER_NAME,
-                error,
-            }
-        })?;
+    let parsed: ListModelsResponse = serde_json::from_str(&body).map_err(|error| {
+        LanguageModelCompletionError::DeserializeResponse {
+            provider: PROVIDER_NAME,
+            error,
+        }
+    })?;
 
     Ok(parsed.data.into_iter().map(|model| model.id).collect())
 }

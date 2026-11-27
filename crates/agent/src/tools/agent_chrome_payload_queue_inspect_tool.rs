@@ -94,14 +94,18 @@ impl AgentTool for AgentChromePayloadQueueInspectTool {
             let output = serde_json::to_string_pretty(&result)
                 .map_err(|error| format!("Failed to serialize Chrome queue inspection: {error}"))?;
 
-            event_stream.update_fields(|update| update.title(match status {
-                "ready_for_permissioned_runner" => "Chrome queue ready for runner gate",
-                "missing_queue" => "Chrome payload queue is empty",
-                "invalid_queue" => "Chrome payload queue needs fixes",
-                "blocked_missing_host_dependencies" => "Chrome runner missing host dependencies",
-                "ready_to_provision" => "Chrome runner needs managed assets",
-                _ => "Inspected Chrome payload queue",
-            }));
+            event_stream.update_fields(|update| {
+                update.title(match status {
+                    "ready_for_permissioned_runner" => "Chrome queue ready for runner gate",
+                    "missing_queue" => "Chrome payload queue is empty",
+                    "invalid_queue" => "Chrome payload queue needs fixes",
+                    "blocked_missing_host_dependencies" => {
+                        "Chrome runner missing host dependencies"
+                    }
+                    "ready_to_provision" => "Chrome runner needs managed assets",
+                    _ => "Inspected Chrome payload queue",
+                })
+            });
 
             Ok(output)
         })

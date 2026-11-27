@@ -93,10 +93,12 @@ impl AgentTool for DxLaunchDemoRecipesTool {
 
             authorize.await.map_err(|error| error.to_string())?;
             let response = build_launch_demo_recipes(input, workspace_root);
-            event_stream.update_fields(|update| update.title(format!(
-                "Listed {} DX launch demo recipe(s)",
-                response.summary.recipe_count
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Listed {} DX launch demo recipe(s)",
+                    response.summary.recipe_count
+                ))
+            });
 
             serde_json::to_string_pretty(&response)
                 .map_err(|error| format!("Failed to serialize DX launch demo recipes: {error}"))

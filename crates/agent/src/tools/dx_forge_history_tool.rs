@@ -100,10 +100,12 @@ impl AgentTool for DxForgeHistoryTool {
 
             authorize.await.map_err(|error| error.to_string())?;
             let response = artifact_target.inspect(input.max_entries);
-            event_stream.update_fields(|update| update.title(format!(
-                "Inspected DX Forge history: {} entries",
-                response.entries.len()
-            )));
+            event_stream.update_fields(|update| {
+                update.title(format!(
+                    "Inspected DX Forge history: {} entries",
+                    response.entries.len()
+                ))
+            });
 
             serde_json::to_string_pretty(&response)
                 .map_err(|error| format!("Failed to serialize DX Forge history: {error}"))

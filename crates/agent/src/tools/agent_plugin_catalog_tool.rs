@@ -118,9 +118,7 @@ impl AgentTool for AgentPluginCatalogTool {
             let catalog = serde_json::to_string_pretty(&catalog)
                 .map_err(|error| format!("Failed to serialize agent plugin catalog: {error}"))?;
 
-            event_stream.update_fields(
-                |update| update.title("Listed agent plugin catalog"),
-            );
+            event_stream.update_fields(|update| update.title("Listed agent plugin catalog"));
 
             Ok(catalog)
         })

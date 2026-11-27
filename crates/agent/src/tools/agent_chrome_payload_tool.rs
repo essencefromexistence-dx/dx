@@ -192,11 +192,13 @@ impl AgentTool for AgentChromePayloadTool {
             let output = serde_json::to_string_pretty(&result)
                 .map_err(|error| format!("Failed to serialize Chrome payload: {error}"))?;
 
-            event_stream.update_fields(|update| update.title(if valid {
-                "Composed Chrome action payload"
-            } else {
-                "Chrome action payload needs fixes"
-            }));
+            event_stream.update_fields(|update| {
+                update.title(if valid {
+                    "Composed Chrome action payload"
+                } else {
+                    "Chrome action payload needs fixes"
+                })
+            });
 
             if valid { Ok(output) } else { Err(output) }
         })

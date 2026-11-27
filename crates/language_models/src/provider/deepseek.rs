@@ -6,8 +6,9 @@ use deepseek::DEEPSEEK_API_URL;
 use futures::Stream;
 use futures::{AsyncReadExt, FutureExt, StreamExt, future::BoxFuture, stream::BoxStream};
 use gpui::{App, AppContext, AsyncApp, Context, Entity, SharedString, Task};
-use http_client::{AsyncBody, CustomHeaders, HttpClient, Method, Request as HttpRequest, RequestBuilderExt};
-use serde::Deserialize;
+use http_client::{
+    AsyncBody, CustomHeaders, HttpClient, Method, Request as HttpRequest, RequestBuilderExt,
+};
 use language_model::{
     ApiKeyConfiguration, ApiKeyState, AuthenticateError, EnvVar, IconOrSvg, LanguageModel,
     LanguageModelClient, LanguageModelCompletionError, LanguageModelCompletionEvent,
@@ -18,6 +19,7 @@ use language_model::{
     MessageContent, ModelRateLimiters, PromptCompactionStrategy, ProviderSettingsView, RateLimiter,
     Role, StopReason, TokenUsage, env_var, unavailable_error,
 };
+use serde::Deserialize;
 pub use settings::DeepseekAvailableModel as AvailableModel;
 use settings::{Settings, SettingsStore};
 use std::pin::Pin;
@@ -507,7 +509,7 @@ pub fn into_deepseek(
                     );
                 }
                 MessageContent::Image(_) => {}
-                MessageContent::Compaction(_) => {}
+                MessageContent::Compaction(_) | MessageContent::ReasoningEffort { .. } => {}
                 MessageContent::ToolUse(tool_use) => {
                     let input = tool_use
                         .input
