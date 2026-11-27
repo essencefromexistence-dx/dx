@@ -5,12 +5,13 @@ use agent_settings::{
     AgentProfile, AgentProfileId, AgentSettings, AvailableProfiles, builtin_profiles,
 };
 use fuzzy::{StringMatch, StringMatchCandidate, match_strings};
+use fs::Fs;
 use gpui::{
     Action, AnyElement, AnyView, App, BackgroundExecutor, Context, DismissEvent, Empty, Entity,
     FocusHandle, Focusable, ForegroundExecutor, SharedString, Subscription, Task, Window,
 };
 use picker::{Picker, PickerDelegate, popover_menu::PickerPopoverMenu};
-use settings::{Settings as _, SettingsStore};
+use settings::{Settings as _, SettingsStore, update_settings_file};
 use std::{
     sync::atomic::Ordering,
     sync::{Arc, atomic::AtomicBool},
@@ -121,7 +122,6 @@ impl ProfileSelector {
 
         if let Some(next_profile) = candidates.get(next_index) {
             set_selected_profile(
-                self.fs.clone(),
                 self.provider.clone(),
                 next_profile.id.clone(),
                 "cycle",
@@ -313,12 +313,12 @@ fn profile_display_name(profile_id: &AgentProfileId, name: &SharedString) -> Sha
 }
 
 fn set_selected_profile(
-    fs: Arc<dyn Fs>,
     provider: Arc<dyn ProfileProvider>,
     profile_id: AgentProfileId,
     source: &'static str,
     cx: &mut App,
 ) {
+    let fs = <dyn Fs>::global(cx);
     update_settings_file(fs, cx, {
         let profile_id = profile_id.clone();
         move |settings, _cx| {
@@ -727,7 +727,6 @@ impl PickerDelegate for ProfilePickerDelegate {
             Some(ProfilePickerEntry::Profile(entry)) => {
                 if let Some(candidate) = self.candidates.get(entry.candidate_index) {
                     set_selected_profile(
-                        self.fs.clone(),
                         self.provider.clone(),
                         candidate.id.clone(),
                         "picker",

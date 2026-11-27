@@ -2012,7 +2012,7 @@ impl SettingsWindow {
                 .tab_stop(false),
             search_index: None,
             shown_errors: HashSet::default(),
-            hidden_deleted_skill_directory_paths: HashSet::default(),
+            hidden_deleted_skills: HashSet::default(),
             regex_validation_error: None,
             list_state,
             last_copied_link_path: None,

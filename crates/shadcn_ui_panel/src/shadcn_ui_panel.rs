@@ -1004,7 +1004,7 @@ impl ShadcnUiPanel {
                     .tooltip(Tooltip::text(detail))
                     .on_click(cx.listener(move |panel, _, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(prompt.clone()));
-                        panel.status = Some(format!("Copied UI SDK skill: {title}"));
+                        panel.status = Some(format!("Copied UI SDK skill: {title}").into());
                         cx.notify();
                     }))
                     .into_any_element()

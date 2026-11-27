@@ -82,7 +82,7 @@ pub(crate) fn permanent_confirm_modal(confirmed: bool) -> AnyElement {
                 .description("This cannot be undone. The trash is not involved."),
         )
         .section(
-            Section::new_contained()
+            Section::new()
                 .child("The paths below will be removed for good.".to_owned())
                 .child(state.to_owned()),
         )

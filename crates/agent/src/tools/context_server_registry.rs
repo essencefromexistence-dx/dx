@@ -74,6 +74,20 @@ impl ContextServerRegistry {
             .map(|(id, server)| (id, &server.tools))
     }
 
+    /// Tools registered for one MCP server. Restored after the upstream merge:
+    /// upstream removed it, but the fork's context-server settings modal and
+    /// agent-configuration tool count still call it.
+    pub fn tools_for_server(
+        &self,
+        server_id: &ContextServerId,
+    ) -> impl Iterator<Item = &Arc<dyn AnyAgentTool>> {
+        self.registered_servers
+            .get(server_id)
+            .map(|server| server.tools.values())
+            .into_iter()
+            .flatten()
+    }
+
     pub fn prompts(&self) -> impl Iterator<Item = &ContextServerPrompt> {
         self.registered_servers
             .values()

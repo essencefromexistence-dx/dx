@@ -13259,16 +13259,12 @@ impl ThreadView {
             .filter(|command| !command.trim().is_empty());
         let has_network = details.network_all_hosts || !details.network_hosts.is_empty();
         let has_write = details.allow_fs_write_all || !details.write_paths.is_empty();
-        // The dedicated Windows-drive warning prompt is only ever sent while the
-        // warning is enabled, so key the banner on the prompt itself. Keeping it
-        // visible even after the "Don't show again" checkbox flips the setting
-        // avoids the card disappearing out from under the user mid-decision.
-        let has_windows_fs_warning = details.warn_windows_fs;
+        // Upstream's sandbox refactor removed the dedicated Windows-drive
+        // warning payload; the fork's banner is kept compiled but unsurfaced.
         if !has_network
             && !has_write
             && !details.unsandboxed
             && details.reason.is_empty()
-            && !has_windows_fs_warning
             // Our fork also renders this prompt for a command-only request (no
             // network, no write paths), so a present command keeps it alive.
             && command.is_none()
@@ -13515,9 +13511,10 @@ impl ThreadView {
                     entry_ix, command, cx,
                 ))
             })
-            .when(has_windows_fs_warning, |this| {
-                this.child(self.render_sandbox_windows_fs_warning(cx))
-            })
+            // Upstream's sandbox refactor removed the Windows-drive warning payload.
+            // .when(has_windows_fs_warning, |this| {
+            //     this.child(self.render_sandbox_windows_fs_warning(cx))
+            // })
             .when(!confusable_findings.is_empty(), |this| {
                 this.child(self.render_sandbox_confusable_warning(
                     tool_call_id,

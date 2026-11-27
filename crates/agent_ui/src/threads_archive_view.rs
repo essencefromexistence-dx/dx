@@ -1460,10 +1460,7 @@ impl PickerDelegate for ProjectPickerDelegate {
             .workspaces
             .iter()
             .enumerate()
-            .filter(|(_, workspace)| {
-                !self.is_current_workspace(workspace.workspace_id)
-                    && !self.is_sibling_workspace(workspace.workspace_id)
-            })
+            .filter(|(_, workspace)| self.is_recent_workspace(workspace.workspace_id))
             .take(PROJECT_PICKER_CANDIDATE_LIMIT)
             .map(|(id, workspace)| {
                 let combined_string = workspace
@@ -1540,10 +1537,7 @@ impl PickerDelegate for ProjectPickerDelegate {
                     .workspaces
                     .iter()
                     .enumerate()
-                    .filter(|(_, workspace)| {
-                        !self.is_current_workspace(workspace.workspace_id)
-                            && !self.is_sibling_workspace(workspace.workspace_id)
-                    })
+                    .filter(|(_, workspace)| self.is_recent_workspace(workspace.workspace_id))
                     .take(PROJECT_PICKER_CANDIDATE_LIMIT)
                 {
                     entries.push(ProjectPickerEntry::Workspace(StringMatch {
