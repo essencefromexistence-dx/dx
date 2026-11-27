@@ -6,6 +6,49 @@
 > Entries are newest-first. Each records *what changed*, *why*, and *how it was proven*.
 
 ---
+## [Landed 2026-11-28] - sync of `upstream/main` (`72bad71c41`) into `main`
+
+> ### **178 upstream commits merged. 57 conflicts resolved (41 content, 16 modify/delete).**
+>
+> Branch **`main`** (contains `forge`), local commit **`5339856511`** - **not pushed**.
+> Safety ref: **`pre-merge-20261128`** at `f025bab46d`.
+>
+> **Resolution by group**
+>
+> | group | files | resolution |
+> |---|---|---|
+> | `docs/**`, `flake.lock`, `Dockerfile-collab` | 16 | modify/delete, **ours' deletion honoured**; upstream text recorded in `merge-tools/evidence/upstream_docs_sync11.diff` |
+> | `agent_model_selector.rs` | 1 | upstream deleted it; ours' `.truncate(true)` + `from_external_svg_with_original_colors` already live in upstream's `model_selector_popover.rs:81-93` |
+> | `agent_ui` | 8 | Dx launch chrome/composer/screen dock kept; upstream's `CycleResponseSpeed`, response-controls config view, `reset_empty_thread_only_draft` and session subscriptions adopted |
+> | `language_models` | 4 | OpenCode **Free tier + live Go inventory** kept; upstream's `model_catalog_cache` refresh adopted, `refresh_catalog` return type widened to 3 subscriptions |
+> | `sidebar` / `project_panel` / `threads_archive_view` | 13 | upstream's `git_ui_core` worktree labels/picker and legacy-delta grouping adopted; Dx caps (`MAX_PROJECT_PANEL_*`, `PROJECT_PICKER_*`), grid cache and error-state UI kept |
+> | `workspace` / `title_bar` / `gpui` / `gpui_macos` / `gpui_windows` | 9 | `PaneGroup::split` signature, `delta_checkout_identity` label path, `hitTest` + `native_views`, `LiquidGlass` + `PathHash` imports, new `PrimitiveBatch` arms |
+> | `editor`, `terminal`, `worktree`, `settings_ui`, `onboarding` | 6 | rainbow-caret tuple layout, terminal drain cap + `mode`, excluded-dir skip, ours' single-window construction, upstream onboarding UI intentionally unsurfaced (`render_page` absent in ours) |
+> | `Cargo.toml` / `Cargo.lock` | 2 | trash hoist + upstream tree-sitter rev; lock re-resolved (`cargo metadata` rc 0, `servo_arc 0.2/0.4` restored) |
+>
+> **Product changes in this commit**
+>
+> - **Zed subscription / trial banners are gone from the agent panel and AI screen.** Both
+>   `.children(render_*_upsell)` call sites are commented; the helpers still compile with
+>   `#[allow(dead_code)]` (merge policy: never delete silently).
+> - **The right-dock UI panel is now surfaced as "UI SDK"**: `crates/shadcn_ui_panel` header plus a
+>   pinned agent-skills strip whose rows copy ready-to-use prompts for `shadcn/ui` components,
+>   Magic UI blocks and `shadcn add <name>` into the clipboard.
+>
+> **Gates (evidence)**
+>
+> - conflict markers: **0** across the 57 paths and the staged tree (`git grep` on the tree object).
+> - parse gate (`merge-tools/sync-2026-10-20/parsegate.py`, 659 changed `.rs` files): **641 clean,
+>   0 pre-existing, 0 merge-introduced failures**, 7 parse-ok/not-format-clean files that were
+>   already unformatted on ours.
+> - gate suite: **markers 0 · deletion audit 0 unexplained · balance 0**; the 5 no-loss flags are the
+>   intentionally dropped upstream UI rows (`response_controls`, onboarding paddings, one label
+>   gap) and two replaced helpers (`worktree_paths_from_columns`, `recent_project_workspaces_ungrouped`).
+> - `cargo metadata --locked` initially asked to update the lock; `cargo metadata` re-resolved it
+>   (`Locking 2 packages`, re-added `servo_arc`), then `cargo metadata --format-version 1` → **rc 0**.
+>
+
+
 ## [Landed 2026-10-29, fourth] - sync of `upstream/main` (`33156f0d81`) into `forge`
 
 > ### **3 upstream commits merged. No conflicts.**
