@@ -67,6 +67,16 @@
 > **Verification:** `cargo check -p zed --release` -> **rc 0** after the fixes; then
 > `cargo build -p zed --release --bin dx-code --jobs 8`.
 
+> **Release build receipt (2026-11-28):**
+>
+> `cargo build -p zed --release --bin dx-code --jobs 8` -> **Finished `release` profile in 8m 01s**,
+> **0 errors** (only pre-existing warnings: unused workspace deps, two unused `ui` imports and
+> three dead constants/helpers kept under the merge policy). Artifact:
+> `target/release/dx-code.exe`, **138.7 MB**, built from `9c7a1e4096`; installed to
+> `G:\Dx\bin\dx-code.exe` with the previous Oct 12 binary preserved as
+> `G:\Dx\bin\dx-code-20261012-prev.exe` (nothing deleted). `dx-code.exe --help` runs.
+> No CI/CD was used.
+
 ## [Landed 2026-10-29, fourth] - sync of `upstream/main` (`33156f0d81`) into `forge`
 
 > ### **3 upstream commits merged. No conflicts.**
