@@ -193,7 +193,7 @@ fn workflow_node_fallback_icon_for(
         || hints.contains("sql")
         || hints.contains("redis")
     {
-        IconName::DatabaseZap
+        IconName::Server
     } else if hints.contains("mail") || hints.contains("email") || hints.contains("gmail") {
         IconName::Envelope
     } else if hints.contains("chat")

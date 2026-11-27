@@ -60,7 +60,7 @@ pub fn dx_icon(icon: DxUiIcon) -> IconName {
         DxUiIcon::Connections => IconName::UserGroup,
         DxUiIcon::Copy => IconName::Copy,
         DxUiIcon::Credentials => IconName::LockOutlined,
-        DxUiIcon::Duplicate => IconName::BookCopy,
+        DxUiIcon::Duplicate => IconName::Copy,
         DxUiIcon::Evidence => IconName::Public,
         DxUiIcon::Extensions => IconName::BoxOpen,
         DxUiIcon::Fonts => IconName::Font,
@@ -86,7 +86,7 @@ pub fn dx_icon(icon: DxUiIcon) -> IconName {
         DxUiIcon::Space => IconName::Space,
         DxUiIcon::Source => IconName::FolderSearch,
         DxUiIcon::Style => IconName::Sliders,
-        DxUiIcon::Storage => IconName::DatabaseZap,
+        DxUiIcon::Storage => IconName::Server,
         DxUiIcon::CreateSpace => IconName::CreateSpace,
     }
 }

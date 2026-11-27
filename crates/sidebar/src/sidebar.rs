@@ -9759,7 +9759,7 @@ impl Sidebar {
             IconName::AtSign,
             IconName::Paperclip,
             IconName::GitBranch,
-            IconName::BookCopy,
+            IconName::Copy,
             IconName::Keyboard,
             IconName::Reader,
             IconName::Quote,

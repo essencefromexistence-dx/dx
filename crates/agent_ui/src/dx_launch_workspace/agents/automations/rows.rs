@@ -63,7 +63,7 @@ pub(super) fn dx_agent_automation_row(
         details.push(
             connection_detail_row(
                 format!("{}-prompt", id).into(),
-                IconName::TextSnippet,
+                IconName::FileTextOutlined,
                 "Prompt",
                 automation.prompt.clone(),
             )

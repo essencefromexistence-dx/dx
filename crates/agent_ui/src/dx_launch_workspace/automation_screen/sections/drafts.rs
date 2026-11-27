@@ -41,7 +41,7 @@ pub(crate) fn drafts_state(snapshot: &DxAgentBridgeSnapshot, _cx: &App) -> AnyEl
         ),
         screen_detail_row(
             "dx-automation-drafts-fields".into(),
-            IconName::TextSnippet,
+            IconName::FileTextOutlined,
             composer.field_summary_label(),
             if field_summary.is_empty() {
                 composer.empty_field_summary_label().to_string()
