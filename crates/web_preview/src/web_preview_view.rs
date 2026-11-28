@@ -919,7 +919,15 @@ impl WebPreviewView {
                 .items()
                 .any(|item| item.screen_kind(cx) == WorkspaceScreenKind::Agent);
             if active_is_agent_screen {
-                Self::open_in_side_pane(workspace, window, cx);
+                let panes = workspace.panes();
+                let active_ix = panes
+                    .iter()
+                    .position(|pane| pane.entity_id() == active_pane.entity_id());
+                let direction = match active_ix {
+                    Some(ix) if ix + 1 < panes.len() => workspace::SplitDirection::Right,
+                    _ => workspace::SplitDirection::Left,
+                };
+                Self::open_in_side_pane_in_direction(workspace, direction, window, cx);
             } else {
                 Self::open_new_in_active_pane(workspace, window, cx);
             }
@@ -1120,16 +1128,25 @@ impl WebPreviewView {
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) {
+        Self::open_in_side_pane_in_direction(
+            workspace,
+            workspace::SplitDirection::Right,
+            window,
+            cx,
+        );
+    }
+
+    fn open_in_side_pane_in_direction(
+        workspace: &mut Workspace,
+        direction: workspace::SplitDirection,
+        window: &mut Window,
+        cx: &mut Context<Workspace>,
+    ) {
         let view = Self::open_or_create(workspace, window, cx);
         let pane = workspace
-            .find_pane_in_direction(workspace::SplitDirection::Right, cx)
+            .find_pane_in_direction(direction, cx)
             .unwrap_or_else(|| {
-                workspace.split_pane(
-                    workspace.active_pane().clone(),
-                    workspace::SplitDirection::Right,
-                    window,
-                    cx,
-                )
+                workspace.split_pane(workspace.active_pane().clone(), direction, window, cx)
             });
         pane.update(cx, |pane, cx| {
             if let Some(existing_view_idx) = Self::find_existing_preview_item_idx(pane, &view, cx) {
@@ -1757,6 +1774,23 @@ impl WebPreviewView {
         }
     }
 
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    fn force_native_preview_visible(&mut self, window: &Window) {
+        self.is_active_item = true;
+        let Ok(mut native_preview) = self.native_preview.try_borrow_mut() else {
+            return;
+        };
+        let Some(preview) = native_preview.as_mut() else {
+            return;
+        };
+        let _ = preview.set_visible(true);
+        if let Some(bounds) = self.host_bounds.borrow().as_ref().copied() {
+            let _ = preview.sync_bounds(bounds, window.scale_factor());
+        }
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    fn force_native_preview_visible(&mut self, _window: &Window) {}
     #[cfg(target_os = "windows")]
     fn sync_native_preview_window_activation(&mut self, window: &mut Window) {
         let Ok(mut native_preview) = self.native_preview.try_borrow_mut() else {
@@ -34032,6 +34066,7 @@ impl Item for WebPreviewView {
             window,
             |this, _, _window, _cx| {
                 this.release_native_preview_focus();
+                this.force_native_preview_visible(_window);
             },
         ));
         #[cfg(target_os = "windows")]
@@ -34098,14 +34133,7 @@ impl Item for WebPreviewView {
         // is active; if another tab replaces it, its own render covers the pane
         // and the preview is hidden on removal. Leaving SetIsVisible(true) here
         // fixes the page going blank when the editor or AI screen takes focus.
-        self.is_active_item = true;
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
-        if let Some(preview) = self.native_preview.borrow_mut().as_mut() {
-            let _ = preview.set_visible(true);
-            if let Some(bounds) = self.host_bounds.borrow().as_ref().copied() {
-                let _ = preview.sync_bounds(bounds, _window.scale_factor());
-            }
-        }
+        self.force_native_preview_visible(_window);
         #[cfg(target_os = "windows")]
         {
             // Smart pause: throttle CPU on Windows to save battery/performance for inactive tabs.
@@ -34125,12 +34153,10 @@ impl Item for WebPreviewView {
             return;
         }
 
-        self.is_active_item = false;
         self.url_editor_focus_requested.set(false);
-        // Do not hide the native page here. Clicking out of the WebView2 surface
-        // (for example into the editor or the AI screen) can briefly deactivate
-        // the main window, which used to blank the browser. The page only needs
-        // hiding when its tab is replaced, which `deactivated` handles.
+        // Keep the active tab marked active while the window is backgrounded.
+        // Marking it inactive here made the activation observer call SetIsVisible(false).
+        self.force_native_preview_visible(_window);
         let _ = (_window, _cx);
     }
 }
@@ -34681,7 +34707,12 @@ fn viewport_bounds_for_layout(
     viewport_mode: PreviewViewportMode,
 ) -> Bounds<Pixels> {
     let Some((desired_width, desired_height)) = viewport_mode.dimensions() else {
-        return layout_bounds;
+        let gutter = 8.0_f32;
+        let width = (layout_bounds.size.width.as_f32() - gutter * 2.0).max(1.0);
+        return Bounds::new(
+            layout_bounds.origin + point(px(gutter), px(0.0)),
+            size(px(width), layout_bounds.size.height),
+        );
     };
 
     let available_width = layout_bounds.size.width.as_f32().max(1.0);
