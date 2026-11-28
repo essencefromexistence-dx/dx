@@ -34707,12 +34707,7 @@ fn viewport_bounds_for_layout(
     viewport_mode: PreviewViewportMode,
 ) -> Bounds<Pixels> {
     let Some((desired_width, desired_height)) = viewport_mode.dimensions() else {
-        let gutter = 8.0_f32;
-        let width = (layout_bounds.size.width.as_f32() - gutter * 2.0).max(1.0);
-        return Bounds::new(
-            layout_bounds.origin + point(px(gutter), px(0.0)),
-            size(px(width), layout_bounds.size.height),
-        );
+        return layout_bounds;
     };
 
     let available_width = layout_bounds.size.width.as_f32().max(1.0);
