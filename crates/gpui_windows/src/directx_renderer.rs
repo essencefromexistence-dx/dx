@@ -211,7 +211,7 @@ impl DirectXRenderer {
         self.direct_composition
             .as_ref()
             .context("DirectComposition is disabled for this window")?
-            .create_webview_visual_below_gpui()
+            .create_webview_visual_above_gpui()
     }
 
     pub(crate) fn remove_webview_visual(&self, visual: &IDCompositionVisual) -> Result<()> {
@@ -1225,11 +1225,14 @@ impl DirectComposition {
         Ok(())
     }
 
-    pub fn create_webview_visual_below_gpui(&self) -> Result<IDCompositionVisual> {
+    /// WebView2 must stay above the GPUI swapchain. Below it, any repaint of a
+    /// neighbouring pane (for example focusing the editor) paints an opaque
+    /// GPUI frame over the native page and makes the browser appear blank.
+    pub fn create_webview_visual_above_gpui(&self) -> Result<IDCompositionVisual> {
         let visual = unsafe { self.comp_device.CreateVisual() }?;
         unsafe {
             self.root_visual
-                .AddVisual(&visual, false, Some(&self.gpui_visual))?;
+                .AddVisual(&visual, true, Some(&self.gpui_visual))?;
             self.comp_device.Commit()?;
         }
         Ok(visual)
