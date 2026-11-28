@@ -34075,29 +34075,38 @@ impl Item for WebPreviewView {
 
         self.is_active_item = false;
         self.url_editor_focus_requested.set(false);
-        // Don't hide the native page immediately: `deactivated` also fires when
-        // the pane merely loses keyboard focus (for example clicking the AI
-        // screen on the left), while this tab is still the pane's active item
-        // and stays on screen. Request a render and hide only if that render
-        // did not re-activate this view - the real tab-switch case.
-        cx.notify();
-        let this = cx.entity().downgrade();
-        let _ = cx.spawn_in(_window, async move |_, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(40))
-                .await;
-            this.update_in(cx, |this, _window, _cx| {
-                if this.is_active_item {
-                    return;
-                }
-                #[cfg(any(target_os = "windows", target_os = "macos"))]
-                if let Some(preview) = this.native_preview.borrow_mut().as_mut() {
-                    let _ = preview.set_visible(false);
-                }
+        // `deactivated` also fires when this item's pane only loses keyboard
+        // focus (for example clicking the AI screen on the left). The native
+        // page must stay visible in that case - hide it only when another tab
+        // in the same pane actually replaced it. The pane updates its active
+        // item index before calling `deactivated`, so this check is exact.
+        let item_id = cx.entity().entity_id();
+        let still_active_tab = self.workspace.upgrade().is_some_and(|workspace| {
+            let workspace = workspace.read(cx);
+            workspace.panes().iter().any(|pane| {
+                let pane = pane.read(cx);
+                let in_this_pane = pane.items().any(|item| item.item_id() == item_id);
+                in_this_pane
+                    && pane
+                        .active_item()
+                        .is_some_and(|item| item.item_id() == item_id)
             })
-            .ok();
         });
 
+        if still_active_tab {
+            // Pane focus moved away; keep the page composited and visible.
+            self.is_active_item = true;
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            if let Some(preview) = self.native_preview.borrow_mut().as_mut() {
+                let _ = preview.set_visible(true);
+            }
+        } else {
+            // Hide webview when another tab replaced it.
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            if let Some(preview) = self.native_preview.borrow_mut().as_mut() {
+                let _ = preview.set_visible(false);
+            }
+        }
         #[cfg(target_os = "windows")]
         {
             // Smart pause: throttle CPU on Windows to save battery/performance for inactive tabs.
