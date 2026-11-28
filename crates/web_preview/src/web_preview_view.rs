@@ -34128,10 +34128,10 @@ impl Item for WebPreviewView {
 
         self.is_active_item = false;
         self.url_editor_focus_requested.set(false);
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
-        if let Some(preview) = self.native_preview.borrow_mut().as_mut() {
-            let _ = preview.set_visible(false);
-        }
+        // Do not hide the native page here. Clicking out of the WebView2 surface
+        // (for example into the editor or the AI screen) can briefly deactivate
+        // the main window, which used to blank the browser. The page only needs
+        // hiding when its tab is replaced, which `deactivated` handles.
         let _ = (_window, _cx);
     }
 }
