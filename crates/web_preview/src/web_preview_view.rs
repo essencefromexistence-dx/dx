@@ -910,7 +910,19 @@ pub struct WebPreviewView {
 impl WebPreviewView {
     pub fn register(workspace: &mut Workspace, _window: &mut Window, _cx: &mut Context<Workspace>) {
         workspace.register_action(move |workspace, _: &NewWebPreview, window, cx| {
-            Self::open_new_in_active_pane(workspace, window, cx);
+            // The AI screen already owns the left pane. Opening the browser as a
+            // tab there hides the agent; open it in the pane to the right so both
+            // stay visible and the divider can be dragged.
+            let active_pane = workspace.active_pane();
+            let active_is_agent_screen = active_pane
+                .read(cx)
+                .items()
+                .any(|item| item.screen_kind(cx) == WorkspaceScreenKind::Agent);
+            if active_is_agent_screen {
+                Self::open_in_side_pane(workspace, window, cx);
+            } else {
+                Self::open_new_in_active_pane(workspace, window, cx);
+            }
         });
 
         workspace.register_action(move |workspace, _: &OpenPreview, window, cx| {
