@@ -34068,18 +34068,35 @@ impl Item for WebPreviewView {
         });
     }
 
-    fn deactivated(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
+    fn deactivated(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         if self.onboarding_completion_handoff {
             return;
         }
 
         self.is_active_item = false;
         self.url_editor_focus_requested.set(false);
-        // Hide webview when tab is deactivated
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
-        if let Some(preview) = self.native_preview.borrow_mut().as_mut() {
-            let _ = preview.set_visible(false);
-        }
+        // Don't hide the native page immediately: `deactivated` also fires when
+        // the pane merely loses keyboard focus (for example clicking the AI
+        // screen on the left), while this tab is still the pane's active item
+        // and stays on screen. Request a render and hide only if that render
+        // did not re-activate this view - the real tab-switch case.
+        cx.notify();
+        let this = cx.entity().downgrade();
+        let _ = cx.spawn_in(_window, async move |_, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(40))
+                .await;
+            this.update_in(cx, |this, _window, _cx| {
+                if this.is_active_item {
+                    return;
+                }
+                #[cfg(any(target_os = "windows", target_os = "macos"))]
+                if let Some(preview) = this.native_preview.borrow_mut().as_mut() {
+                    let _ = preview.set_visible(false);
+                }
+            })
+            .ok();
+        });
 
         #[cfg(target_os = "windows")]
         {
