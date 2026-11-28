@@ -6704,6 +6704,8 @@ impl ThreadView {
                             .justify_center()
                             .child(
                                 div()
+                                    .w_full()
+                                    .min_w_0()
                                     .text_size(title_size)
                                     .font_weight(gpui::FontWeight::BOLD)
                                     .line_height(title_line_height)

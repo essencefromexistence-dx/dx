@@ -7033,6 +7033,11 @@ impl AgentPanel {
                     .items_center()
                     .child(
                         div()
+                            .w_full()
+                            .max_w(rems(48.))
+                            .min_w_0()
+                            .px_2()
+                            .text_center()
                             .text_size(rems(1.9))
                             .font_weight(gpui::FontWeight::BOLD)
                             .line_height(rems(2.1))
