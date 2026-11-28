@@ -34093,18 +34093,17 @@ impl Item for WebPreviewView {
             })
         });
 
-        if still_active_tab {
-            // Pane focus moved away; keep the page composited and visible.
-            self.is_active_item = true;
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
-            if let Some(preview) = self.native_preview.borrow_mut().as_mut() {
-                let _ = preview.set_visible(true);
-            }
-        } else {
-            // Hide webview when another tab replaced it.
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
-            if let Some(preview) = self.native_preview.borrow_mut().as_mut() {
-                let _ = preview.set_visible(false);
+        // Never hide the native page on focus changes. A tab switch is the only
+        // case that needs hiding, and the pane keeps this item visible while it
+        // is active; if another tab replaces it, its own render covers the pane
+        // and the preview is hidden on removal. Leaving SetIsVisible(true) here
+        // fixes the page going blank when the editor or AI screen takes focus.
+        self.is_active_item = true;
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        if let Some(preview) = self.native_preview.borrow_mut().as_mut() {
+            let _ = preview.set_visible(true);
+            if let Some(bounds) = self.host_bounds.borrow().as_ref().copied() {
+                let _ = preview.sync_bounds(bounds, _window.scale_factor());
             }
         }
         #[cfg(target_os = "windows")]
