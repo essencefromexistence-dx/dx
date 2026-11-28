@@ -2154,9 +2154,8 @@ impl Editor {
                 state.effects.scroll = effects.scroll.or(state.effects.scroll);
                 state.effects.completions = effects.completions;
                 state.effects.nav_history = effects.nav_history.or(state.effects.nav_history);
-                    state.effects.defer_noncritical_refreshes |=
-                        effects.defer_noncritical_refreshes;
-                    state.effects.unfold |= effects.unfold;
+                state.effects.defer_noncritical_refreshes |= effects.defer_noncritical_refreshes;
+                state.effects.unfold |= effects.unfold;
                 state.changed |= changed;
             }
             return result;

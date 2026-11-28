@@ -1456,9 +1456,9 @@ pub struct SelectionEffects {
     completions: bool,
     scroll: Option<Autoscroll>,
     from_search: bool,
-        defer_noncritical_refreshes: bool,
-        unfold: bool,
-    }
+    defer_noncritical_refreshes: bool,
+    unfold: bool,
+}
 
 impl Default for SelectionEffects {
     fn default() -> Self {
@@ -1467,9 +1467,9 @@ impl Default for SelectionEffects {
             completions: true,
             scroll: Some(Autoscroll::fit()),
             from_search: false,
-                defer_noncritical_refreshes: false,
-                unfold: false,
-            }
+            defer_noncritical_refreshes: false,
+            unfold: false,
+        }
     }
 }
 impl SelectionEffects {
