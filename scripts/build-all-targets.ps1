@@ -41,8 +41,13 @@ function Invoke-Logged([string]$Name, [scriptblock]$Body) {
     $log = Join-Path $LogDir "$Name.log"
     Write-Host "`n=== $Name ===" -ForegroundColor Cyan
     Write-Host "Log: $log"
+    # Windows PowerShell 5.1 turns native stderr into ErrorRecord objects when
+    # ErrorActionPreference is Stop. Build tools legitimately write progress to
+    # stderr, so capture it and decide success from the native exit code.
+    $ErrorActionPreference = "Continue"
     & $Body *> $log
     $code = $LASTEXITCODE
+    $ErrorActionPreference = "Stop"
     if ($code -ne 0) {
         Get-Content -LiteralPath $log -Tail 80
         throw "$Name failed with exit code $code. See $log"
