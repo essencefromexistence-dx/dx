@@ -67,7 +67,11 @@ OpenSSL, and WebKitGTK runtime libraries.
 ### macOS
 
 Cross-compiled inside WSL with LLVM 18 and the existing SDK at
-`/opt/macos-sdk14/MacOSX14.5.sdk`. The output is an **unsigned** Mach-O binary.
+`/opt/macos-sdk14/MacOSX14.5.sdk`. `webrtc-sys` requires Darwin compiler-rt;
+because no standalone prebuilt `libclang_rt.osx.a` exists for this toolchain,
+`build-macos-compiler-rt.sh` builds only the builtins from LLVM 18.1.3's official
+source. Both source URLs and SHA-256 hashes are pinned in that script and copied
+to the generated runtime metadata. The output is an **unsigned** Mach-O binary.
 It cannot be run, signed, notarized, or release-qualified on Windows; those steps
 require a Mac.
 

@@ -28,21 +28,79 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SDK_ROOT="${DX_MACOS_SDK:-/opt/macos-sdk14/MacOSX14.5.sdk}"
 LLVM_BIN="${DX_LLVM_BIN:-/usr/bin}"
+TOOLCHAIN_DIR="${DX_MACOS_TOOLCHAIN_DIR:-$REPO_ROOT/target/macos-toolchain}"
 TARGET_DIR="${DX_CARGO_TARGET_DIR:-$REPO_ROOT/target/$TARGET_DIR_NAME}"
 RELEASE_DIR="${DX_RELEASE_DIR:-/mnt/g/Dx/release}"
 ARTIFACT="$TARGET_DIR/$TARGET/release/dx-code"
 DEST="$RELEASE_DIR/$ARTIFACT_NAME"
-WRAPPER="/tmp/dx-code-clang-$TARGET.sh"
+WRAPPER="$TOOLCHAIN_DIR/clang-$TARGET.sh"
+CROSS_BIN="$TARGET_DIR/cross-bin"
 
 [[ -d "$SDK_ROOT" ]] || { echo "macOS SDK not found: $SDK_ROOT" >&2; exit 1; }
-mkdir -p "$RELEASE_DIR" "$TARGET_DIR"
+mkdir -p "$RELEASE_DIR" "$TARGET_DIR" "$CROSS_BIN"
 [[ -f "$HOME/.cargo/env" ]] && source "$HOME/.cargo/env"
 
-cat > "$WRAPPER" <<WRAPPER_EOF
+bash "$SCRIPT_DIR/build-macos-compiler-rt.sh" "$TARGET" "$JOBS"
+test -s "$TOOLCHAIN_DIR/lib/darwin/libclang_rt.osx.a"
+
+cat > "$CROSS_BIN/cc" <<CC_EOF
 #!/bin/sh
-exec "$LLVM_BIN/clang" --target=$TARGET -isysroot "$SDK_ROOT" -fuse-ld=lld -L"$SDK_ROOT/usr/lib" "\$@"
-WRAPPER_EOF
-chmod +x "$WRAPPER"
+if [ "\${1:-}" = "--print-search-dirs" ]; then
+  echo "libraries: =$TOOLCHAIN_DIR"
+  exit 0
+fi
+exec "$WRAPPER" "\$@"
+CC_EOF
+
+cat > "$CROSS_BIN/xcrun" <<XCRUN_EOF
+#!/bin/sh
+sdk=""
+show_path=0
+show_version=0
+find_tool=0
+tool=""
+while [ \$# -gt 0 ]; do
+  case "\$1" in
+    --sdk) sdk="\$2"; shift 2 ;;
+    --show-sdk-path) show_path=1; shift ;;
+    --show-sdk-version) show_version=1; shift ;;
+    -f) find_tool=1; tool="\$2"; shift 2 ;;
+    *) tool="\$1"; shift; break ;;
+  esac
+done
+if [ \$show_path -eq 1 ]; then
+  case "\$sdk" in
+    macosx) echo "$SDK_ROOT"; exit 0 ;;
+    *) exit 1 ;;
+  esac
+fi
+if [ \$show_version -eq 1 ]; then
+  [ "\$sdk" = "macosx" ] && { echo "14.5"; exit 0; }
+  exit 1
+fi
+if [ \$find_tool -eq 1 ]; then
+  case "\$tool" in
+    clang|cc) echo "$WRAPPER" ;;
+    ar) echo "$LLVM_BIN/llvm-ar-18" ;;
+    ranlib) echo "$LLVM_BIN/llvm-ranlib-18" ;;
+    lipo) echo "$LLVM_BIN/llvm-lipo-18" ;;
+    strip) echo "$LLVM_BIN/llvm-strip-18" ;;
+    *) exit 1 ;;
+  esac
+  exit 0
+fi
+case "\$tool" in
+  clang|cc) exec "$WRAPPER" "\$@" ;;
+  ar) exec "$LLVM_BIN/llvm-ar-18" "\$@" ;;
+  ranlib) exec "$LLVM_BIN/llvm-ranlib-18" "\$@" ;;
+  lipo) exec "$LLVM_BIN/llvm-lipo-18" "\$@" ;;
+  strip) exec "$LLVM_BIN/llvm-strip-18" "\$@" ;;
+  dsymutil) exit 0 ;;
+  *) exit 1 ;;
+esac
+XCRUN_EOF
+chmod +x "$CROSS_BIN/cc" "$CROSS_BIN/xcrun"
+export PATH="$CROSS_BIN:$LLVM_BIN:$PATH"
 
 cd "$REPO_ROOT"
 export CARGO_TARGET_DIR="$TARGET_DIR"
