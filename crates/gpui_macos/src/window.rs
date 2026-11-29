@@ -274,7 +274,7 @@ unsafe fn build_classes() {
             );
             decl.add_method(
                 sel!(hitTest:),
-                hit_test as extern "C" fn(&AnyObject, Sel, NSPoint) -> *mut AnyObject,
+                hit_test as extern "C" fn(_, Sel, NSPoint) -> *mut AnyObject,
             );
             native_views::add_view_methods(&mut decl);
             decl.register()
