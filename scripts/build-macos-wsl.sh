@@ -36,6 +36,7 @@ WRAPPER="/tmp/dx-code-clang-$TARGET.sh"
 
 [[ -d "$SDK_ROOT" ]] || { echo "macOS SDK not found: $SDK_ROOT" >&2; exit 1; }
 mkdir -p "$RELEASE_DIR" "$TARGET_DIR"
+[[ -f "$HOME/.cargo/env" ]] && source "$HOME/.cargo/env"
 
 cat > "$WRAPPER" <<WRAPPER_EOF
 #!/bin/sh

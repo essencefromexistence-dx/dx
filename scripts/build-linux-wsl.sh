@@ -14,6 +14,7 @@ ARTIFACT="$TARGET_DIR/$TARGET/release/dx-code"
 DEST="$RELEASE_DIR/dx-code-linux-x64"
 
 mkdir -p "$RELEASE_DIR" "$TARGET_DIR"
+[[ -f "$HOME/.cargo/env" ]] && source "$HOME/.cargo/env"
 
 repair_wsl1_sysusers() {
   if [[ "$(uname -r)" != 4.4.*Microsoft* ]]; then
