@@ -15,6 +15,24 @@ DEST="$RELEASE_DIR/dx-code-linux-x64"
 
 mkdir -p "$RELEASE_DIR" "$TARGET_DIR"
 
+repair_wsl1_sysusers() {
+  if [[ "$(uname -r)" != 4.4.*Microsoft* ]]; then
+    return 0
+  fi
+  echo "WSL1 detected: applying the systemd-sysusers F_OFD_SETLKW workaround."
+  echo "Affected package scripts are backed up as *.dxcode-wsl1.bak."
+  local file
+  for file in /var/lib/dpkg/info/*.postinst; do
+    if grep -qE '^[[:space:]]*systemd-sysusers' "$file" &&
+      ! grep -qE '^[[:space:]]*systemd-sysusers.*\|\| true' "$file"; then
+      [[ -e "$file.dxcode-wsl1.bak" ]] || cp -a "$file" "$file.dxcode-wsl1.bak"
+      sed -i '/^[[:space:]]*systemd-sysusers/ s/$/ || true/' "$file"
+    fi
+  done
+  dpkg --configure -a
+  apt-get -f install -y
+}
+
 required_packages=(
   gcc g++ libasound2-dev libfontconfig-dev libgit2-dev libglib2.0-dev
   libgtk-3-dev libjavascriptcoregtk-4.1-dev libsoup-3.0-dev libssl-dev
@@ -35,7 +53,10 @@ if [[ "$SKIP_DEPS" != "1" ]]; then
     echo "Installing missing prebuilt Ubuntu packages: ${missing[*]}"
     # The upstream script is checked out with CRLF on Windows. Feed WSL a
     # sanitized stream so Bash never sees carriage returns as commands.
-    bash <(tr -d '\r' < "$REPO_ROOT/script/linux")
+    if ! bash <(tr -d '\r' < "$REPO_ROOT/script/linux"); then
+      repair_wsl1_sysusers
+      bash <(tr -d '\r' < "$REPO_ROOT/script/linux")
+    fi
   fi
 fi
 

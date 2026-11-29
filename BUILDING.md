@@ -58,8 +58,11 @@ executable when Cargo produces it.
 
 Built inside WSL distro `Colab1` (Ubuntu 24.04). Missing development packages
 are installed through the repository's `script/linux`, which uses prebuilt
-Ubuntu packages. The resulting binary dynamically links the normal GTK, Wayland,
-X11, ALSA, OpenSSL, and WebKitGTK runtime libraries.
+Ubuntu packages. WSL1 does not implement the `F_OFD_SETLKW` lock used by
+`systemd-sysusers`; if package configuration hits that kernel limitation, the
+script backs up affected maintainer scripts and makes only that call non-fatal.
+The resulting binary dynamically links the normal GTK, Wayland, X11, ALSA,
+OpenSSL, and WebKitGTK runtime libraries.
 
 ### macOS
 
