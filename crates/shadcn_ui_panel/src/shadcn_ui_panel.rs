@@ -1016,20 +1016,6 @@ impl ShadcnUiPanel {
             .border_b_1()
             .border_color(cx.theme().colors().border)
             .child(
-                h_flex()
-                    .gap_1()
-                    .items_center()
-                    .child(Label::new("UI SDK").size(LabelSize::Small))
-                    .child(
-                        Label::new(format!(
-                            "shadcn/ui - {} components - agent-ready",
-                            self.items.len()
-                        ))
-                        .size(LabelSize::Small)
-                        .color(Color::Muted),
-                    ),
-            )
-            .child(
                 Label::new("Agent skills - click to copy into the agent prompt")
                     .size(LabelSize::Small)
                     .color(Color::Muted),
@@ -1067,7 +1053,11 @@ impl ShadcnUiPanel {
         let actions = h_flex()
             .gap_0p5()
             .flex_none()
-            .occlude()
+            // No `occlude()` here: a blocking hitbox stops hit-testing before the
+            // list item's own hitbox, which would clear the row's hover group the
+            // moment the pointer reaches these buttons and make them vanish under
+            // the cursor. Clicks are kept off the row by the stop_propagation
+            // handlers below and by every button stopping propagation itself.
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
                 cx.stop_propagation();
             })
@@ -1861,10 +1851,24 @@ impl Render for ShadcnUiPanel {
                             ),
                     )
                     .child(
+                        // A real search field: field chrome, a leading icon and a
+                        // fixed height, instead of a bare placeholder line that read
+                        // like a dead description row.
                         h_flex()
                             .gap_1()
                             .items_center()
-                            .child(div().flex_1().child(self.filter_editor.clone()))
+                            .h_8()
+                            .px_2()
+                            .rounded_sm()
+                            .border_1()
+                            .border_color(cx.theme().colors().border)
+                            .bg(cx.theme().colors().element_background)
+                            .child(
+                                Icon::new(IconName::MagnifyingGlass)
+                                    .size(IconSize::Small)
+                                    .color(Color::Muted),
+                            )
+                            .child(div().flex_1().min_w_0().child(self.filter_editor.clone()))
                             .when(has_registry_command, |this| {
                                 this.child(
                                     Button::new("shadcn-install-command", "Install")
