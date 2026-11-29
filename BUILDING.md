@@ -69,8 +69,10 @@ OpenSSL, and WebKitGTK runtime libraries.
 Cross-compiled inside WSL with LLVM 18 and the existing SDK at
 `/opt/macos-sdk14/MacOSX14.5.sdk`. Apple's `metal` compiler is not available on
 Linux, so this target enables `gpui_platform/runtime_shaders`: the Metal source
-is embedded and compiled on the Mac at runtime. `webrtc-sys` requires Darwin compiler-rt;
-because no standalone prebuilt `libclang_rt.osx.a` exists for this toolchain,
+is embedded and compiled on the Mac at runtime. The cross-link wrapper normalizes
+`webrtc-sys`'s `Appkit` framework typo to `AppKit` and drops a Linux-only rpath.
+`webrtc-sys` requires Darwin compiler-rt; because no standalone prebuilt
+`libclang_rt.osx.a` exists for this toolchain,
 `build-macos-compiler-rt.sh` builds only the builtins from LLVM 18.1.3's official
 source. Both source URLs and SHA-256 hashes are pinned in that script and copied
 to the generated runtime metadata. The build also applies the one-line

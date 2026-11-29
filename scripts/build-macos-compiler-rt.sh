@@ -45,8 +45,21 @@ fetch "$CMAKE_URL" "cmake-$VERSION.src.tar.xz" "$CMAKE_SHA256"
 
 WRAPPER="$TOOLCHAIN_DIR/clang-$TARGET.sh"
 cat > "$WRAPPER" <<WRAPPER_EOF
-#!/bin/sh
-exec "$LLVM_BIN/clang" --target=$TARGET -isysroot "$SDK_ROOT" -fuse-ld=lld "\$@"
+#!/usr/bin/env bash
+args=()
+expect_framework=0
+for arg in "\$@"; do
+  if [ "\$expect_framework" -eq 1 ]; then
+    [ "\$arg" = "Appkit" ] && arg="AppKit"
+    expect_framework=0
+  fi
+  case "\$arg" in
+    -framework) expect_framework=1 ;;
+    -Wl,-rpath,/usr/lib/x86_64-linux-gnu) continue ;;
+  esac
+  args+=("\$arg")
+done
+exec "$LLVM_BIN/clang" --target=$TARGET -isysroot "$SDK_ROOT" -fuse-ld=lld "\${args[@]}"
 WRAPPER_EOF
 chmod +x "$WRAPPER"
 
