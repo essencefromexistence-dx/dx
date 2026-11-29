@@ -451,6 +451,28 @@ impl MultiWorkspace {
         }
     }
 
+    /// How far the workspace column is inset from the window's left and right
+    /// edges by the open sidebar, in pixels.
+    ///
+    /// The title bar and the status bar live inside the workspace column, so a
+    /// child centred on that column sits off the window centre while the sidebar
+    /// is open. They use these insets to re-centre on the window instead.
+    pub fn sidebar_insets(&self, cx: &App) -> (Pixels, Pixels) {
+        if !self.multi_workspace_enabled(cx) || !self.sidebar_open() {
+            return (px(0.), px(0.));
+        }
+
+        let width = self
+            .sidebar
+            .as_ref()
+            .map_or(px(0.), |sidebar| sidebar.width(cx));
+
+        match self.sidebar_side(cx) {
+            SidebarSide::Left => (width, px(0.)),
+            SidebarSide::Right => (px(0.), width),
+        }
+    }
+
     pub fn new(workspace: Entity<Workspace>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let release_subscription = cx.on_release(|this: &mut MultiWorkspace, _cx| {
             if let Some(task) = this._serialize_task.take() {

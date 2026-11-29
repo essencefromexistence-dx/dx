@@ -637,7 +637,7 @@ impl FontPanel {
             return;
         };
         if self.selected_source != FontSource::System {
-            self.status = Some("Install the web font locally before using it for Zed UI".into());
+            self.status = Some("Install the web font locally before using it for DX UI".into());
             cx.notify();
             return;
         }
@@ -1719,7 +1719,7 @@ fn font_preview_html(
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{title} - Zed font preview</title>
+  <title>{title} - DX font preview</title>
   {import}
   <style>
     :root {{

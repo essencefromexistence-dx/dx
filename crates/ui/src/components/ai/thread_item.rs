@@ -431,7 +431,7 @@ impl RenderOnce for ThreadItem {
             .w_full()
             .py_1()
             .px_1p5()
-.when(self.selected, |s| {
+            .when(self.selected, |s| {
                 s.bg(color.ghost_element_selected)
                     .border_color(color.border_selected)
             })

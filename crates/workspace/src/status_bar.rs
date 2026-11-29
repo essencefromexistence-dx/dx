@@ -4,7 +4,7 @@ use crate::{
 };
 use gpui::{
     Anchor, AnyView, App, Context, Decorations, Entity, FocusHandle, Focusable, IntoElement,
-    ParentElement, Render, Role, SharedString, Styled, Subscription, WeakEntity, Window,
+    ParentElement, Pixels, Render, Role, SharedString, Styled, Subscription, WeakEntity, Window,
 };
 use settings::{SettingsContent, update_settings_file};
 use std::sync::Arc;
@@ -75,6 +75,8 @@ struct SidebarStatus {
     side: SidebarSide,
     has_notifications: bool,
     show_toggle: bool,
+    left_inset: Pixels,
+    right_inset: Pixels,
 }
 
 impl SidebarStatus {
@@ -85,11 +87,14 @@ impl SidebarStatus {
             .map(|mw| {
                 let mw = mw.read(cx);
                 let enabled = mw.multi_workspace_enabled(cx);
+                let (left_inset, right_inset) = mw.sidebar_insets(cx);
                 Self {
                     open: mw.sidebar_open() && enabled,
                     side: mw.sidebar_side(cx),
                     has_notifications: mw.sidebar_has_notifications(cx),
                     show_toggle: enabled,
+                    left_inset,
+                    right_inset,
                 }
             })
             .unwrap_or_default()
@@ -190,9 +195,14 @@ impl Render for StatusBar {
                     .child(self.render_left_tools(&sidebar, cx)),
             )
             .child(
+                // The centre cluster is centred on the *window*, not on the space
+                // left over between the varying-width left and right clusters.
+                // The status bar itself is inset from the window edge by the open
+                // sidebar, so the overlay is pushed back out by those insets.
                 div()
                     .absolute()
-                    .left_1_2()
+                    .left(-sidebar.left_inset)
+                    .right(-sidebar.right_inset)
                     .top_0()
                     .bottom_0()
                     .flex()

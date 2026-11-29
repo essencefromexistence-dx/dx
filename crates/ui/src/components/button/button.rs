@@ -484,8 +484,7 @@ impl RenderOnce for Button {
                 self.loading,
                 |this| {
                     this.child(
-                        dx_loading_icon(IconSize::Small, Color::Muted)
-                            .with_rotate_animation(2),
+                        dx_loading_icon(IconSize::Small, Color::Muted).with_rotate_animation(2),
                     )
                 },
                 |this| {

@@ -15,7 +15,7 @@ use std::{
     sync::OnceLock,
 };
 use strum::IntoEnumIterator;
-use ui::{TintColor, Tooltip, dx_icon_data_dir, prelude::*};
+use ui::{ButtonLike, TintColor, Tooltip, dx_icon_data_dir, prelude::*};
 use workspace::{
     DraggedIconAsset, Workspace,
     dock::{DockPosition, Panel, PanelEvent, side_panel_header_controls},
@@ -811,47 +811,11 @@ impl IconPickerPanel {
         .detach();
     }
 
-    fn pin_selected_icon(&mut self, cx: &mut Context<Self>) {
-        let Some(icon) = self.selected_icon.clone() else {
-            self.status = Some("Select an icon to pin".into());
-            cx.notify();
-            return;
-        };
-
-        self.pin_icon_action(
-            RecentIconEntry {
-                icon,
-                action: RecentIconAction::Pinned,
-            },
-            cx,
-        );
-    }
-
     fn select_icon(&mut self, icon: PickerIcon, cx: &mut Context<Self>) {
         let payload = self.payload_for_icon(&icon);
         self.selected_icon = Some(icon);
         self.status = Some(icon_status_label("Selected ", payload.label.as_ref()));
         cx.notify();
-    }
-
-    fn copy_selected_icon_name(&mut self, cx: &mut Context<Self>) {
-        let Some(icon) = self.selected_icon.clone() else {
-            self.status = Some("Select an icon to copy".into());
-            cx.notify();
-            return;
-        };
-
-        self.copy_icon_name(icon, cx);
-    }
-
-    fn insert_selected_icon(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(icon) = self.selected_icon.clone() else {
-            self.status = Some("Select an icon to insert".into());
-            cx.notify();
-            return;
-        };
-
-        self.insert_icon(icon, window, cx);
     }
 
     fn copy_icon_name(&mut self, icon: PickerIcon, cx: &mut Context<Self>) {
@@ -909,18 +873,7 @@ impl IconPickerPanel {
                 "all",
                 "All sets",
                 "All sets".into(),
-                self.external_icon_total_count(),
-                current,
-                cx,
-            )
-            .into_any_element(),
-        );
-        pack_buttons.push(
-            self.render_pack_button(
-                "zed",
-                "Zed",
-                "Zed".into(),
-                self.zed_icons.len(),
+                self.total_count_for_selection(None),
                 current,
                 cx,
             )
@@ -1002,9 +955,8 @@ impl IconPickerPanel {
         let selected = current == id;
         let id_string = id.to_string();
         let button_id = icon_element_id("icon-picker-pack-", id);
-        let button_label = icon_count_label(label, count);
         div().flex_none().child(
-            Button::new(button_id, button_label)
+            ButtonLike::new(button_id)
                 .style(ButtonStyle::Subtle)
                 .size(ButtonSize::Compact)
                 .toggle_state(selected)
@@ -1018,7 +970,14 @@ impl IconPickerPanel {
                     };
                     panel.status = None;
                     cx.notify();
-                })),
+                }))
+                .child(
+                    h_flex()
+                        .items_center()
+                        .gap_1()
+                        .child(Label::new(label).size(LabelSize::XSmall))
+                        .child(icon_count_badge(count, cx)),
+                ),
         )
     }
 
@@ -1080,72 +1039,6 @@ impl IconPickerPanel {
                     .color(Color::Muted)
                     .truncate(),
             )
-    }
-
-    fn render_selected_icon_actions(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let icon = self.selected_icon.clone()?;
-        let payload = self.payload_for_icon(&icon);
-        let label = payload.label;
-        let source_label = icon_source_label(&icon);
-        let preview = self.render_icon_preview(&icon, IconSize::Custom(rems_from_px(24_f32)), cx);
-
-        Some(
-            h_flex()
-                .id("icon-picker-selected-icon-actions")
-                .gap_2()
-                .items_center()
-                .p_2()
-                .rounded_sm()
-                .border_1()
-                .border_color(cx.theme().colors().border_variant)
-                .bg(cx.theme().colors().element_background)
-                .child(preview)
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .gap_0p5()
-                        .child(Label::new(label).size(LabelSize::Small).truncate())
-                        .child(
-                            Label::new(source_label)
-                                .size(LabelSize::XSmall)
-                                .color(Color::Muted)
-                                .truncate(),
-                        ),
-                )
-                .child(
-                    h_flex()
-                        .gap_1()
-                        .child(
-                            IconButton::new("icon-picker-copy-selected", IconName::Copy)
-                                .shape(ui::IconButtonShape::Square)
-                                .icon_size(IconSize::Small)
-                                .tooltip(Tooltip::text("Copy icon name"))
-                                .on_click(cx.listener(|panel, _, _, cx| {
-                                    panel.copy_selected_icon_name(cx);
-                                })),
-                        )
-                        .child(
-                            IconButton::new("icon-picker-insert-selected", IconName::Plus)
-                                .shape(ui::IconButtonShape::Square)
-                                .icon_size(IconSize::Small)
-                                .tooltip(Tooltip::text("Insert selected icon"))
-                                .on_click(cx.listener(|panel, _, window, cx| {
-                                    panel.insert_selected_icon(window, cx);
-                                })),
-                        )
-                        .child(
-                            IconButton::new("icon-picker-pin-selected", IconName::Star)
-                                .shape(ui::IconButtonShape::Square)
-                                .icon_size(IconSize::Small)
-                                .tooltip(Tooltip::text("Pin selected icon"))
-                                .on_click(cx.listener(|panel, _, _, cx| {
-                                    panel.pin_selected_icon(cx);
-                                })),
-                        ),
-                )
-                .into_any_element(),
-        )
     }
 
     fn render_recent_icon_section(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -1482,7 +1375,6 @@ impl Render for IconPickerPanel {
         } else {
             None
         };
-        let selected_icon_actions = self.render_selected_icon_actions(cx);
         let has_content = !icon_tiles.is_empty()
             || pinned_icon_section.is_some()
             || recent_icon_section.is_some();
@@ -1520,7 +1412,6 @@ impl Render for IconPickerPanel {
                     )
                     .child(self.filter_editor.clone()),
             )
-            .when_some(selected_icon_actions, |this, actions| this.child(actions))
             .child(self.render_pack_filters(cx))
             .child(
                 div()
@@ -1582,7 +1473,7 @@ fn zed_icon_search_text(stem: &str, label: &str) -> SharedString {
     text.push_str(stem);
     text.push(' ');
     push_lowercase(&mut text, label);
-    text.push_str(" zed");
+    text.push_str(" dx");
     text.into()
 }
 
@@ -1625,11 +1516,21 @@ fn icon_element_id(prefix: &str, id: &str) -> String {
     element_id
 }
 
-fn icon_count_label(label: &str, count: usize) -> String {
-    let mut text = String::with_capacity(label.len() + 1 + 6);
-    text.push_str(label);
-    let _ = write!(text, " {count}");
-    text
+fn icon_count_badge(count: usize, cx: &App) -> impl IntoElement {
+    h_flex()
+        .h(px(18.))
+        .min_w(px(22.))
+        .px_1()
+        .rounded_full()
+        .justify_center()
+        .border_1()
+        .border_color(cx.theme().colors().border_variant)
+        .bg(cx.theme().colors().element_selected)
+        .child(
+            Label::new(count.to_string())
+                .size(LabelSize::Custom(rems_from_px(10_f32)))
+                .color(Color::Muted),
+        )
 }
 
 fn icon_pack_tooltip(name: &str, prefix: &str) -> SharedString {
@@ -1706,7 +1607,7 @@ fn icon_history_count_label(count: usize, singular: &str, plural: &str) -> Share
 
 fn icon_source_label(icon: &PickerIcon) -> SharedString {
     match icon {
-        PickerIcon::Zed(_) => "zed".into(),
+        PickerIcon::Zed(_) => "DX".into(),
         PickerIcon::External(icon) => icon.pack_name.clone(),
     }
 }

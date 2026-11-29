@@ -459,25 +459,23 @@ impl Render for TitleBar {
             .items_center()
             .gap_1()
             .child(left_content)
-            // The screen dock is placed inside the flex_1 "remaining space" between the left
-            // and right clusters and explicitly centered within that space (justify_center on
-            // the middle flex area). This puts the dock (AI/Code/Browser/Terminal + add/list)
-            // in the center of the topbar's remaining space.
-            .child(
-                div()
-                    .flex_1()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .gap_2()
-                    .child(center_dock)
-                    .children(web_tools_dock),
-            )
             .child(right_content)
+            .into_any_element();
+
+        // The screen dock is handed to the platform title bar as a window-anchored
+        // overlay so that it is centred on the window itself. Centring it inside
+        // the content row would let the width of the left and right clusters (and
+        // the window controls) push it off centre.
+        let center_overlay = h_flex()
+            .items_center()
+            .gap_2()
+            .child(center_dock)
+            .children(web_tools_dock)
             .into_any_element();
 
         self.platform_titlebar.update(cx, |this, _| {
             this.set_button_layout(button_layout);
+            this.set_center_overlay(Some(center_overlay));
             this.set_children([content_row]);
         });
         self.platform_titlebar.clone().into_any_element()

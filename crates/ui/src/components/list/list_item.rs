@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use component::{Component, ComponentScope, example_group_with_title, single_example};
 use gpui::{
-    AnyElement, AnyView, ClickEvent, FocusHandle, MouseButton, MouseDownEvent, Pixels,
-    ScrollAnchor, Role, px,
+    AnyElement, AnyView, ClickEvent, FocusHandle, MouseButton, MouseDownEvent, Pixels, Role,
+    ScrollAnchor, px,
 };
 use smallvec::SmallVec;
 

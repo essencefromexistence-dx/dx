@@ -74,6 +74,7 @@ pub struct PlatformTitleBar {
     id: ElementId,
     platform_style: PlatformStyle,
     children: SmallVec<[AnyElement; 2]>,
+    center_overlay: Option<AnyElement>,
     should_move: bool,
     system_window_tabs: Option<Entity<SystemWindowTabs>>,
     button_layout: Option<WindowButtonLayout>,
@@ -89,6 +90,7 @@ impl PlatformTitleBar {
             id: id.into(),
             platform_style,
             children: SmallVec::new(),
+            center_overlay: None,
             should_move: false,
             system_window_tabs,
             button_layout: None,
@@ -127,6 +129,14 @@ impl PlatformTitleBar {
         T: IntoIterator<Item = AnyElement>,
     {
         self.children = children.into_iter().collect();
+    }
+
+    /// Sets an element that is centred on the whole window, above the title bar
+    /// row. The title bar row is inset from the window edges (sidebars) and stops
+    /// short of the window controls, so a child laid out inside it cannot be
+    /// centred on the window; this overlay can.
+    pub fn set_center_overlay(&mut self, overlay: Option<AnyElement>) {
+        self.center_overlay = overlay;
     }
 
     pub fn set_button_layout(&mut self, button_layout: Option<WindowButtonLayout>) {
@@ -238,6 +248,13 @@ impl Render for PlatformTitleBar {
         let titlebar_color = self.title_bar_color(window, cx);
         let close_action = Box::new(workspace::CloseWindow);
         let children = mem::take(&mut self.children);
+        let center_overlay = self.center_overlay.take();
+        let (left_inset, right_inset) = self
+            .multi_workspace
+            .as_ref()
+            .and_then(|multi_workspace| multi_workspace.upgrade())
+            .map(|multi_workspace| multi_workspace.read(cx).sidebar_insets(cx))
+            .unwrap_or((px(0.), px(0.)));
 
         let button_layout = self.effective_button_layout(&decorations, cx);
         let sidebar = self.sidebar_render_state(cx);
@@ -379,7 +396,24 @@ impl Render for PlatformTitleBar {
 
         v_flex()
             .w_full()
+            .relative()
             .child(title_bar)
+            // Centred on the window: the insets cancel the sidebar, and spanning to
+            // the window's right edge cancels the width of the window controls.
+            .when_some(center_overlay, |this, overlay| {
+                this.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .h(height)
+                        .left(-left_inset)
+                        .right(-right_inset)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(overlay),
+                )
+            })
             .children(self.system_window_tabs.clone())
     }
 }

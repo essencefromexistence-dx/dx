@@ -4007,7 +4007,7 @@ fn preview_html(item: &CatalogItem, source_file: &Path, source: &str) -> String 
     .row {{ display: grid; gap: 2px; }}
     .label {{ color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }}
     code, pre {{
-      font-family: "Zed Mono", "SFMono-Regular", Consolas, monospace;
+      font-family: "SFMono-Regular", Consolas, monospace;
       letter-spacing: 0;
     }}
     .source-scrollarea {{
