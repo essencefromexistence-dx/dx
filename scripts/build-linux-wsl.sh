@@ -33,7 +33,9 @@ if [[ "$SKIP_DEPS" != "1" ]]; then
   done
   if ((${#missing[@]})); then
     echo "Installing missing prebuilt Ubuntu packages: ${missing[*]}"
-    bash "$REPO_ROOT/script/linux"
+    # The upstream script is checked out with CRLF on Windows. Feed WSL a
+    # sanitized stream so Bash never sees carriage returns as commands.
+    bash <(tr -d '\r' < "$REPO_ROOT/script/linux")
   fi
 fi
 
