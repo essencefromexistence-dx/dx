@@ -42,9 +42,13 @@ mkdir -p "$RELEASE_DIR" "$TARGET_DIR" "$CROSS_BIN"
 
 bash "$SCRIPT_DIR/build-macos-compiler-rt.sh" "$TARGET" "$JOBS"
 test -s "$TOOLCHAIN_DIR/lib/darwin/libclang_rt.osx.a"
+python3 "$SCRIPT_DIR/patch_cxx_apple_libcxx.py"
 
 cat > "$CROSS_BIN/cc" <<CC_EOF
 #!/bin/sh
+if [ "\${CARGO_CFG_TARGET_OS:-}" != "macos" ]; then
+  exec /usr/bin/cc "\$@"
+fi
 if [ "\${1:-}" = "--print-search-dirs" ]; then
   echo "libraries: =$TOOLCHAIN_DIR"
   exit 0

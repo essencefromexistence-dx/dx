@@ -71,7 +71,10 @@ Cross-compiled inside WSL with LLVM 18 and the existing SDK at
 because no standalone prebuilt `libclang_rt.osx.a` exists for this toolchain,
 `build-macos-compiler-rt.sh` builds only the builtins from LLVM 18.1.3's official
 source. Both source URLs and SHA-256 hashes are pinned in that script and copied
-to the generated runtime metadata. The output is an **unsigned** Mach-O binary.
+to the generated runtime metadata. The build also applies the one-line
+`Slice::iterator::element_type` compatibility fix from open cxx PR #1723 to the
+local Cargo source and generated headers; released cxx does not contain it yet.
+The output is an **unsigned** Mach-O binary.
 It cannot be run, signed, notarized, or release-qualified on Windows; those steps
 require a Mac.
 
