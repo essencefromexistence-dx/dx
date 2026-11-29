@@ -881,11 +881,10 @@ fragment float4 polychrome_sprite_fragment(
 
   vertex LiquidGlassVertexOutput liquid_glass_vertex(
       uint unit_vertex_id [[vertex_id]], uint liquid_glass_id [[instance_id]],
-      constant float2 *unit_vertices [[buffer(SpriteInputIndex_Vertices)]],
       constant LiquidGlass *sprites [[buffer(SpriteInputIndex_Sprites)]],
-      constant Size_DevicePixels *viewport_size [[buffer(SpriteInputIndex_ViewportSize)]],
+      constant Size_DevicePixels *viewport_size [[buffer(GlobalInputIndex_ViewportSize)]],
       constant Size_DevicePixels *atlas_size [[buffer(SpriteInputIndex_AtlasTextureSize)]]) {
-    float2 unit_vertex = unit_vertices[unit_vertex_id];
+    float2 unit_vertex = float2(float(unit_vertex_id & 1u), 0.5 * float(unit_vertex_id & 2u));
     LiquidGlass sprite = sprites[liquid_glass_id];
     float4 device_position = to_device_position(unit_vertex, sprite.bounds, viewport_size);
     float4 clip_distance =
@@ -901,7 +900,7 @@ fragment float4 polychrome_sprite_fragment(
   fragment float4 liquid_glass_fragment(
       LiquidGlassFragmentInput input [[stage_in]],
       constant LiquidGlass *sprites [[buffer(SpriteInputIndex_Sprites)]],
-      constant Size_DevicePixels *viewport_size [[buffer(SpriteInputIndex_ViewportSize)]],
+      constant Size_DevicePixels *viewport_size [[buffer(GlobalInputIndex_ViewportSize)]],
       constant Size_DevicePixels *atlas_size [[buffer(SpriteInputIndex_AtlasTextureSize)]],
       texture2d<float> atlas_texture [[texture(SpriteInputIndex_AtlasTexture)]],
       texture2d<float> backdrop_texture [[texture(SpriteInputIndex_BackdropTexture)]]) {

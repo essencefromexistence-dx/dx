@@ -21,13 +21,13 @@ use objc2_metal::MTLCopyAllDevices;
 #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
 use objc2_metal::MTLRegion;
 use objc2_metal::{
-    MTLBlendFactor, MTLBlendOperation, MTLBuffer, MTLClearColor, MTLCommandBuffer,
-    MTLCommandEncoder, MTLCommandQueue, MTLCompareFunction, MTLCreateSystemDefaultDevice,
-    MTLDepthStencilDescriptor, MTLDepthStencilState, MTLDevice, MTLDrawable, MTLGPUFamily,
-    MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat, MTLPrimitiveType,
-    MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLRenderPipelineDescriptor,
-    MTLRenderPipelineState, MTLResourceOptions, MTLSize, MTLStorageMode, MTLStoreAction, MTLTexture,
-    MTLTextureDescriptor, MTLTextureUsage, MTLViewport,
+    MTLBlendFactor, MTLBlendOperation, MTLBlitCommandEncoder, MTLBuffer, MTLClearColor,
+    MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCompareFunction,
+    MTLCreateSystemDefaultDevice, MTLDepthStencilDescriptor, MTLDepthStencilState, MTLDevice,
+    MTLDrawable, MTLGPUFamily, MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat,
+    MTLPrimitiveType, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
+    MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLResourceOptions, MTLSize,
+    MTLStorageMode, MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureUsage, MTLViewport,
 };
 use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
 use parking_lot::Mutex;
@@ -348,6 +348,7 @@ impl MetalRenderer {
             "liquid_glass_vertex",
             "liquid_glass_fragment",
             MTLPixelFormat::BGRA8Unorm,
+            true,
         )?;
         let surfaces_pipeline_state = build_pipeline_state(
             &device,
@@ -1271,25 +1272,15 @@ impl MetalRenderer {
             DevicePixels(texture.height() as i32),
         );
         command_encoder.setRenderPipelineState(&self.liquid_glass_pipeline_state);
-        // SAFETY: Six unit vertices, the scene's liquid-glass instance range, the copied
-        // viewport, and the retained glass/backdrop textures match the shader's layout and
-        // slots. Metal retains the buffers, and writer.finish publishes their writes before
-        // this pass is submitted.
+        // SAFETY: The scene's liquid-glass instance range, copied viewport, and retained
+        // glass/backdrop textures match the shader's layout and slots. The shader derives
+        // its four unit vertices from vertex_id, and Metal retains the buffers while
+        // writer.finish publishes their writes before this pass is submitted.
         unsafe {
-            command_encoder.setVertexBuffer_offset_atIndex(
-                Some(&self.unit_vertices),
-                0,
-                SpriteInputIndex::Vertices as usize,
-            );
             command_encoder.setVertexBuffer_offset_atIndex(
                 Some(&instance_bindings.liquid_glass.buffer),
                 instance_bindings.liquid_glass.offset,
                 SpriteInputIndex::Sprites as usize,
-            );
-            command_encoder.setVertexBytes_length_atIndex(
-                ptr::NonNull::from(&viewport_size).cast(),
-                mem::size_of_val(&viewport_size),
-                SpriteInputIndex::ViewportSize as usize,
             );
             command_encoder.setVertexBytes_length_atIndex(
                 ptr::NonNull::from(&texture_size).cast(),
@@ -1304,7 +1295,7 @@ impl MetalRenderer {
             command_encoder.setFragmentBytes_length_atIndex(
                 ptr::NonNull::from(&viewport_size).cast(),
                 mem::size_of_val(&viewport_size),
-                SpriteInputIndex::ViewportSize as usize,
+                GlobalInputIndex::ViewportSize as usize,
             );
             command_encoder.setFragmentBytes_length_atIndex(
                 ptr::NonNull::from(&texture_size).cast(),
@@ -1320,9 +1311,9 @@ impl MetalRenderer {
                 SpriteInputIndex::BackdropTexture as usize,
             );
             command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
-                MTLPrimitiveType::Triangle,
+                MTLPrimitiveType::TriangleStrip,
                 0,
-                6,
+                4,
                 sprites.len(),
                 sprites.start,
             );
@@ -1338,12 +1329,12 @@ impl MetalRenderer {
         // dx fork: upstream removed the eager intermediate-texture allocation from
         // `update_drawable_size`, so the liquid-glass backdrop is created lazily here,
         // sized to the current render target, the way `depth_texture_matching` does.
-        let needs_new_backdrop = self
-            .liquid_glass_backdrop_texture
-            .as_ref()
-            .is_none_or(|backdrop| {
-                backdrop.width() != texture.width() || backdrop.height() != texture.height()
-            });
+        let needs_new_backdrop =
+            self.liquid_glass_backdrop_texture
+                .as_ref()
+                .is_none_or(|backdrop| {
+                    backdrop.width() != texture.width() || backdrop.height() != texture.height()
+                });
         if needs_new_backdrop && texture.width() > 0 && texture.height() > 0 {
             let descriptor = MTLTextureDescriptor::new();
             // SAFETY: The dimensions come from an existing render target.
