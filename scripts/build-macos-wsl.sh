@@ -136,7 +136,8 @@ cargo -V
 df -h "$TARGET_DIR"
 
 rustup target add "$TARGET"
-cargo build -p zed --release --bin dx-code --locked --target "$TARGET" -j "$JOBS"
+cargo build -p zed --release --bin dx-code --locked --target "$TARGET" \
+  --features gpui_platform/runtime_shaders -j "$JOBS"
 
 test -s "$ARTIFACT" || { echo "Build did not produce $ARTIFACT" >&2; exit 1; }
 file "$ARTIFACT"
@@ -155,7 +156,7 @@ cat > "$DEST.json" <<JSON
   "bytes": $bytes,
   "sha256": "$sha256",
   "signed": false,
-  "command": "cargo build -p zed --release --bin dx-code --locked --target $TARGET -j $JOBS"
+  "command": "cargo build -p zed --release --bin dx-code --locked --target $TARGET --features gpui_platform/runtime_shaders -j $JOBS"
 }
 JSON
 
