@@ -17962,6 +17962,7 @@ dependencies = [
  "anyhow",
  "db",
  "editor",
+ "futures 0.3.34",
  "gpui",
  "http_client",
  "memmap2",

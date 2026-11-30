@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use db::kvp::KeyValueStore;
 use editor::{Editor, EditorEvent};
 use gpui::{
@@ -46,7 +47,7 @@ actions!(
 );
 
 const SHADCN_UI_PANEL_KEY: &str = "ShadcnUiPanel";
-const MAX_SHADCN_ROWS: usize = 96;
+const MAX_SHADCN_ROWS: usize = 160;
 const MAX_RECENT_UI_ACTIONS: usize = 5;
 const MAX_PINNED_UI_ACTIONS: usize = 8;
 const PINNED_UI_ACTIONS_KEY: &str = "asset_panel_pinned_ui_v1";
@@ -58,7 +59,16 @@ const CLEAR_RECENT_UI_TOOLTIP: &str =
 const CLEAR_PINNED_UI_TOOLTIP: &str =
     "Clear pinned UI entries. Recent UI entries and the catalog stay.";
 const PREVIEW_IMAGE_CACHE_INITIAL_CAPACITY: usize = MAX_SHADCN_ROWS * 4;
-const CATALOG_CACHE_FILE_NAME: &str = "catalog-v4.rkyv";
+const CATALOG_CACHE_FILE_NAME: &str = "catalog-v5.rkyv";
+/// Official Vercel UI SDK agent skill. Pinned to a commit so the files we write
+/// into `.agents/skills/ui-sdk` are reproducible.
+const UI_SDK_SKILL_REPO: &str = "vercel-labs/ui";
+const UI_SDK_SKILL_REF: &str = "35162ea9b4ccac1fe7d21cbce4f072ad44143339";
+const UI_SDK_SKILL_ROOT: &str = "packages/core/skills/ui-sdk";
+const UI_SDK_SKILL_NAME: &str = "ui-sdk";
+const UI_SDK_SKILL_MAX_FILES: usize = 64;
+const UI_SDK_SKILL_MAX_FILE_BYTES: usize = 512 * 1024;
+const UI_SDK_DOCS_HOME: &str = "https://ui-sdk.dev/docs";
 const STATIC_SHADCN_CATALOG_INDEX: &str = include_str!("shadcn_catalog_index.tsv");
 static SHADCN_STATIC_CATALOG_CACHE: OnceLock<Vec<CatalogItem>> = OnceLock::new();
 static SHADCN_CATALOG_CACHE: OnceLock<Vec<CatalogItem>> = OnceLock::new();
@@ -79,7 +89,7 @@ pub fn init(cx: &mut App) {
     .detach();
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum CatalogSource {
     ShadcnComponent,
@@ -87,6 +97,7 @@ enum CatalogSource {
     MagicUi,
     CommunityRegistry,
     TwentyFirst,
+    VercelUiSdk,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -96,6 +107,7 @@ enum CatalogFilter {
     Blocks,
     Magic,
     Registries,
+    Vercel,
 }
 
 impl CatalogFilter {
@@ -111,6 +123,7 @@ impl CatalogFilter {
                     CatalogSource::CommunityRegistry | CatalogSource::TwentyFirst
                 )
             }
+            Self::Vercel => source == CatalogSource::VercelUiSdk,
         }
     }
 
@@ -121,6 +134,7 @@ impl CatalogFilter {
             Self::Blocks => "Blocks",
             Self::Magic => "Magic",
             Self::Registries => "Registries",
+            Self::Vercel => "Vercel",
         }
     }
 }
@@ -139,6 +153,7 @@ struct CatalogFilterCounts {
     blocks: usize,
     magic: usize,
     registries: usize,
+    vercel: usize,
 }
 
 impl CatalogFilterCounts {
@@ -153,6 +168,7 @@ impl CatalogFilterCounts {
                 CatalogSource::CommunityRegistry | CatalogSource::TwentyFirst => {
                     counts.registries += 1
                 }
+                CatalogSource::VercelUiSdk => counts.vercel += 1,
             }
         }
         counts
@@ -165,6 +181,7 @@ impl CatalogFilterCounts {
             CatalogFilter::Blocks => self.blocks,
             CatalogFilter::Magic => self.magic,
             CatalogFilter::Registries => self.registries,
+            CatalogFilter::Vercel => self.vercel,
         }
     }
 }
@@ -724,6 +741,11 @@ impl ShadcnUiPanel {
                                 CatalogFilter::Registries,
                                 counts.count(CatalogFilter::Registries),
                                 cx,
+                            ))
+                            .child(self.render_filter_button(
+                                CatalogFilter::Vercel,
+                                counts.count(CatalogFilter::Vercel),
+                                cx,
                             )),
                     ),
             )
@@ -850,6 +872,11 @@ impl ShadcnUiPanel {
     }
 
     fn insert_item(&mut self, item: CatalogItem, window: &mut Window, cx: &mut Context<Self>) {
+        if item.source == CatalogSource::VercelUiSdk {
+            self.open_item_docs(item, cx);
+            return;
+        }
+
         if matches!(
             item.source,
             CatalogSource::CommunityRegistry | CatalogSource::TwentyFirst
@@ -935,6 +962,19 @@ impl ShadcnUiPanel {
     }
 
     fn copy_item_code(&mut self, item: CatalogItem, cx: &mut Context<Self>) {
+        if item.source == CatalogSource::VercelUiSdk {
+            cx.write_to_clipboard(ClipboardItem::new_string(
+                item.import_statement.to_string(),
+            ));
+            self.status = Some(shadcn_status_label(
+                "Copied the import for ",
+                item.title.as_ref(),
+            ));
+            self.record_recent_ui_action(&item, RecentUiAction::Copied);
+            cx.notify();
+            return;
+        }
+
         if item.install_only {
             cx.write_to_clipboard(ClipboardItem::new_string(shadcn_add_command(&item)));
             self.status = Some(shadcn_status_label(
@@ -974,54 +1014,147 @@ impl ShadcnUiPanel {
         shadcn_payload_for_item(item)
     }
 
-    fn render_ui_sdk_skills_section(&self, cx: &mut Context<Self>) -> AnyElement {
-        const SKILLS: [(&str, &str, &str); 3] = [
-            (
-                "shadcn/ui components",
-                "Build with Button, Card, Dialog, Form, Table, Tabs and the rest of the shadcn/ui SDK.",
-                "Use the shadcn/ui UI SDK (latest Vercel registry). Build the requested UI with shadcn/ui primitives - Button, Card, Dialog, Form, Table, Tabs - and reuse the project's design tokens instead of writing custom primitives.",
-            ),
-            (
-                "Magic UI blocks",
-                "Install and compose Magic UI blocks through the shadcn CLI.",
-                "Use the shadcn/ui UI SDK: add a Magic UI block with `npx shadcn@latest add <block>` and wire it into the current view.",
-            ),
-            (
-                "shadcn add <name>",
-                "Type a registry command in the panel search to install it.",
-                "Use the shadcn CLI: run `npx shadcn@latest add <component>` and import the generated component into the current view.",
-            ),
-        ];
-
-        let rows = SKILLS
-            .into_iter()
-            .enumerate()
-            .map(|(ix, (title, detail, prompt))| {
-                let prompt = prompt.to_string();
-                Button::new(("ui-sdk-skill", ix), title)
-                    .style(ButtonStyle::Subtle)
-                    .size(ButtonSize::Compact)
-                    .tooltip(Tooltip::text(detail))
-                    .on_click(cx.listener(move |panel, _, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(prompt.clone()));
-                        panel.status = Some(format!("Copied UI SDK skill: {title}").into());
-                        cx.notify();
-                    }))
-                    .into_any_element()
-            });
-
+    /// Real actions for the Vercel UI SDK tab. The old block here only copied
+    /// canned text to the clipboard; these buttons install the official skill
+    /// into `.agents/skills/ui-sdk` and add the packages to the open project.
+    fn render_vercel_ui_sdk_bar(&self, cx: &mut Context<Self>) -> AnyElement {
         v_flex()
-            .gap_1()
+            .gap_2()
             .p_2()
             .border_b_1()
             .border_color(cx.theme().colors().border)
             .child(
-                Label::new("Agent skills - click to copy into the agent prompt")
-                    .size(LabelSize::Small)
-                    .color(Color::Muted),
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(Label::new("Vercel UI SDK").size(LabelSize::Small))
+                    .child(
+                        Label::new("beta")
+                            .size(LabelSize::XSmall)
+                            .color(Color::Muted),
+                    ),
             )
-            .children(rows)
+            .child(
+                Label::new(
+                    "Headless behaviors for agents: focus, selection, popups, drag and drop. \
+                     Apache-2.0. Add the skill so DX agents know how to use it.",
+                )
+                .size(LabelSize::XSmall)
+                .color(Color::Muted),
+            )
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(
+                        Button::new("vercel-ui-sdk-add-skill", "Add skill to AI")
+                            .style(ButtonStyle::Tinted(TintColor::Accent))
+                            .size(ButtonSize::Compact)
+                            .tooltip(Tooltip::text(
+                                "Install the official ui-sdk skill into this project's \
+                                 .agents/skills/ui-sdk directory",
+                            ))
+                            .on_click(cx.listener(|panel, _, _, cx| {
+                                panel.install_vercel_ui_sdk_skill(cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("vercel-ui-sdk-install-packages", "Install packages")
+                            .style(ButtonStyle::Subtle)
+                            .size(ButtonSize::Compact)
+                            .tooltip(Tooltip::text(
+                                "Add @ui-sdk/core and the framework adapter to this project",
+                            ))
+                            .on_click(cx.listener(|panel, _, _, cx| {
+                                panel.install_vercel_ui_sdk_packages(cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("vercel-ui-sdk-docs", "Docs")
+                            .style(ButtonStyle::Subtle)
+                            .size(ButtonSize::Compact)
+                            .tooltip(Tooltip::text("Open the Vercel UI SDK documentation"))
+                            .on_click(cx.listener(|_, _, _, cx| {
+                                cx.open_url(UI_SDK_DOCS_HOME);
+                            })),
+                    ),
+            )
             .into_any_element()
+    }
+
+    fn install_vercel_ui_sdk_skill(&mut self, cx: &mut Context<Self>) {
+        let Some(project_root) = self.active_project_root(cx) else {
+            self.status = Some("Open a project file before adding the UI SDK skill".into());
+            cx.notify();
+            return;
+        };
+
+        let http_client = cx.http_client();
+        self.status = Some("Fetching the Vercel UI SDK skill...".into());
+        cx.spawn(async move |panel, cx| {
+            let result = install_ui_sdk_skill(&project_root, http_client.as_ref()).await;
+            panel
+                .update(cx, |panel, cx| {
+                    panel.status = Some(match result {
+                        Ok(files) => format!(
+                            "Installed the UI SDK skill ({files} files) into .agents/skills/{UI_SDK_SKILL_NAME}"
+                        )
+                        .into(),
+                        Err(error) => format!("UI SDK skill install failed: {error:#}").into(),
+                    });
+                    cx.notify();
+                })
+                .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn install_vercel_ui_sdk_packages(&mut self, cx: &mut Context<Self>) {
+        let Some(project_root) = self.active_project_root(cx) else {
+            self.status = Some("Open a project file before installing UI SDK packages".into());
+            cx.notify();
+            return;
+        };
+
+        let package_manager = detect_package_manager(&project_root);
+        let adapter = detect_ui_sdk_adapter(&project_root);
+        let command = format!("{package_manager} add @ui-sdk/core {adapter}");
+        self.status = Some(format!("Running {command}...").into());
+
+        let executor = cx.background_executor().clone();
+        let run_command = command.clone();
+        cx.spawn(async move |panel, cx| {
+            let result = executor
+                .spawn(async move { run_package_manager(&project_root, &run_command) })
+                .await;
+            panel
+                .update(cx, |panel, cx| {
+                    panel.status = Some(match result {
+                        Ok(summary) => format!("{command}: {summary}").into(),
+                        Err(error) => format!("{command} failed: {error:#}").into(),
+                    });
+                    cx.notify();
+                })
+                .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn active_project_root(&self, cx: &App) -> Option<PathBuf> {
+        let workspace = self.workspace.upgrade()?;
+        let workspace = workspace.read(cx);
+        if let Some(editor) = workspace.active_item_as::<Editor>(cx) {
+            if let Some(root) = editor.read(cx).shadcn_project_root(cx) {
+                return Some(root);
+            }
+        }
+
+        let project = workspace.project().read(cx);
+        project
+            .worktrees(cx)
+            .next()
+            .map(|worktree| worktree.read(cx).abs_path().to_path_buf())
     }
 
     fn render_item_row(
@@ -1032,7 +1165,9 @@ impl ShadcnUiPanel {
     ) -> impl IntoElement {
         let can_insert = can_drag_into_editor(item.source);
         let can_drag = can_insert && !item.install_only;
-        let primary_action = if item.install_only {
+        let primary_action = if item.source == CatalogSource::VercelUiSdk {
+            "Docs"
+        } else if item.install_only {
             "Install"
         } else if can_insert {
             "Insert"
@@ -1164,7 +1299,9 @@ impl ShadcnUiPanel {
                     .on_click(cx.listener({
                         let item = item.clone();
                         move |panel, _, window, cx| {
-                            if item.install_only {
+                            if item.source == CatalogSource::VercelUiSdk {
+                                panel.open_item_docs(item.clone(), cx);
+                            } else if item.install_only {
                                 panel.preview_item(item.clone(), window, cx);
                             } else if can_insert {
                                 panel.insert_item(item.clone(), window, cx);
@@ -1885,7 +2022,9 @@ impl Render for ShadcnUiPanel {
                     ),
             )
             .child(self.render_filter_tabs(&filter_counts, cx))
-            .child(self.render_ui_sdk_skills_section(cx))
+            .when(self.source_filter == CatalogFilter::Vercel, |this| {
+                this.child(self.render_vercel_ui_sdk_bar(cx))
+            })
             .child(
                 div()
                     .id("shadcn-ui-panel-scroll")
@@ -1987,6 +2126,7 @@ fn icon_for_item(item: &CatalogItem) -> IconName {
         CatalogSource::ShadcnBlock => IconName::Library,
         CatalogSource::MagicUi => IconName::Sparkle,
         CatalogSource::CommunityRegistry | CatalogSource::TwentyFirst => IconName::Link,
+        CatalogSource::VercelUiSdk => IconName::ToolSearch,
     }
 }
 
@@ -1997,6 +2137,7 @@ fn catalog_source_label(source: CatalogSource) -> &'static str {
         CatalogSource::MagicUi => "magic-ui",
         CatalogSource::CommunityRegistry => "registry",
         CatalogSource::TwentyFirst => "21st",
+        CatalogSource::VercelUiSdk => "vercel",
     }
 }
 
@@ -2051,7 +2192,9 @@ fn load_pinned_ui_actions(cx: &App) -> VecDeque<RecentUiEntry> {
 fn can_drag_into_editor(source: CatalogSource) -> bool {
     !matches!(
         source,
-        CatalogSource::CommunityRegistry | CatalogSource::TwentyFirst
+        CatalogSource::CommunityRegistry
+            | CatalogSource::TwentyFirst
+            | CatalogSource::VercelUiSdk
     )
 }
 
@@ -2111,7 +2254,9 @@ fn shadcn_loaded_status(count: usize) -> SharedString {
 }
 
 fn ui_catalog_primary_tooltip(item: &CatalogItem) -> &'static str {
-    if item.install_only {
+    if item.source == CatalogSource::VercelUiSdk {
+        "Open this Vercel UI SDK behavior's documentation"
+    } else if item.install_only {
         "Install missing component files without overwriting existing files"
     } else if can_drag_into_editor(item.source) {
         "Insert this UI snippet into the active React editor"
@@ -2121,7 +2266,9 @@ fn ui_catalog_primary_tooltip(item: &CatalogItem) -> &'static str {
 }
 
 fn ui_catalog_copy_tooltip(item: &CatalogItem) -> &'static str {
-    if item.install_only {
+    if item.source == CatalogSource::VercelUiSdk {
+        "Copy the @ui-sdk import statement"
+    } else if item.install_only {
         "Copy the shadcn add command"
     } else {
         "Copy the import and JSX snippet"
@@ -2261,7 +2408,9 @@ fn shadcn_thumbnail(
                     .child(div().m_1().h(px(4.)).rounded_full().bg(accent)),
             )
             .into_any_element(),
-        CatalogSource::CommunityRegistry | CatalogSource::TwentyFirst => base()
+        CatalogSource::CommunityRegistry
+        | CatalogSource::TwentyFirst
+        | CatalogSource::VercelUiSdk => base()
             .v_flex()
             .gap_1()
             .child(
@@ -2814,6 +2963,7 @@ fn catalog_source_to_u8(source: CatalogSource) -> u8 {
         CatalogSource::MagicUi => 2,
         CatalogSource::CommunityRegistry => 3,
         CatalogSource::TwentyFirst => 4,
+        CatalogSource::VercelUiSdk => 5,
     }
 }
 
@@ -2823,6 +2973,7 @@ fn catalog_source_from_u8(source: u8) -> CatalogSource {
         2 => CatalogSource::MagicUi,
         3 => CatalogSource::CommunityRegistry,
         4 => CatalogSource::TwentyFirst,
+        5 => CatalogSource::VercelUiSdk,
         _ => CatalogSource::ShadcnComponent,
     }
 }
@@ -2902,7 +3053,7 @@ fn shadcn_catalog() -> Vec<CatalogItem> {
 }
 
 fn curated_catalog() -> Vec<CatalogItem> {
-    vec![
+    let mut items = vec![
         component(
             "button",
             "Button",
@@ -3155,7 +3306,1089 @@ fn curated_catalog() -> Vec<CatalogItem> {
             "import { SparklesText } from \"@/components/magicui/sparkles-text\";",
             "<SparklesText text=\"Sparkles\" />",
         ),
-    ]
+    ];
+
+    items.extend(vercel_ui_sdk_items());
+    items
+}
+
+/// Official Vercel UI SDK behaviors, from https://ui-sdk.dev/docs/core/behaviors
+/// at `vercel-labs/ui@35162ea`. Each entry is
+/// `(name, description, category, entrypoint)`.
+///
+/// The catalog is static on purpose: it must work offline, and the skill and
+/// package installers are the only networked actions.
+const VERCEL_UI_SDK_BEHAVIORS: &[(&str, &str, &str, &str)] = &[
+    // Focus and Keys
+    (
+        "createRovingFocus",
+        "Gives a group one Tab stop and moves focus with the arrow keys.",
+        "Focus and Keys",
+        "core",
+    ),
+    (
+        "createGridFocus",
+        "Moves focus by row and column, including cells that are not rendered yet.",
+        "Focus and Keys",
+        "core",
+    ),
+    (
+        "byCell",
+        "Updates only the cell focus leaves and the cell it lands on.",
+        "Focus and Keys",
+        "core",
+    ),
+    (
+        "spatialMove",
+        "Chooses the next item from its position on screen.",
+        "Focus and Keys",
+        "core",
+    ),
+    (
+        "nearestInDirection",
+        "Finds the nearest item in a direction without moving focus.",
+        "Focus and Keys",
+        "core",
+    ),
+    (
+        "createTypeahead",
+        "Finds an item as someone types its name.",
+        "Focus and Keys",
+        "core",
+    ),
+    (
+        "createFocusRecovery",
+        "Restores focus when the focused item is removed.",
+        "Focus and Keys",
+        "core",
+    ),
+    (
+        "keepFocus",
+        "Preserves focus through a change that moves an element.",
+        "Focus and Keys",
+        "core",
+    ),
+    (
+        "inputHints",
+        "Picks the on-screen keyboard and autofill for a kind of field.",
+        "Focus and Keys",
+        "core",
+    ),
+    // Text
+    (
+        "createInputHistory",
+        "Brings back earlier entries with ArrowUp and ArrowDown, like a terminal.",
+        "Text",
+        "core",
+    ),
+    (
+        "isTypeaheadKey",
+        "Checks whether a key can be used for typeahead.",
+        "Text",
+        "core",
+    ),
+    (
+        "labelOf",
+        "Reads an element's label for matching typed text.",
+        "Text",
+        "core",
+    ),
+    (
+        "isComposing",
+        "Checks whether an input event is part of text that is still being composed.",
+        "Text",
+        "core",
+    ),
+    (
+        "pageLocale",
+        "Reads the language of the page, or of one section of it.",
+        "Text",
+        "core",
+    ),
+    (
+        "userLocale",
+        "Reads the browser's preferred language.",
+        "Text",
+        "core",
+    ),
+    (
+        "toLocale",
+        "Turns a tag like en_US into one that Intl accepts.",
+        "Text",
+        "core",
+    ),
+    (
+        "fuzzyScore",
+        "Scores how well a piece of text matches what someone typed.",
+        "Text",
+        "text-match",
+    ),
+    (
+        "matchRanges",
+        "Finds where the typed text appears in a piece of text.",
+        "Text",
+        "text-match",
+    ),
+    (
+        "matchSegments",
+        "Splits text into matched and unmatched pieces you can render.",
+        "Text",
+        "text-match",
+    ),
+    // Selection
+    (
+        "createSelection",
+        "Tracks selected items, including multiple selections and ranges.",
+        "Selection",
+        "core",
+    ),
+    (
+        "createLasso",
+        "Selects items touched by a rectangle drawn with the pointer.",
+        "Selection",
+        "core",
+    ),
+    (
+        "createCellRange",
+        "Selects a rectangular range of grid cells.",
+        "Selection",
+        "core",
+    ),
+    (
+        "byCellRange",
+        "Updates only the cells that join or leave a range.",
+        "Selection",
+        "core",
+    ),
+    (
+        "cellRangeMessage",
+        "Provides the default announcements for a range of cells.",
+        "Selection",
+        "core",
+    ),
+    (
+        "cellsToText",
+        "Converts cell values to text for copying.",
+        "Selection",
+        "core",
+    ),
+    (
+        "textToCells",
+        "Parses pasted text into rows of cell values.",
+        "Selection",
+        "core",
+    ),
+    // Drag and Drop
+    (
+        "bindDrag",
+        "Tracks a pointer drag with capture, thresholds, and cancellation.",
+        "Drag and Drop",
+        "core",
+    ),
+    (
+        "dragThreshold",
+        "Sets the standard drag threshold to 3 pixels.",
+        "Drag and Drop",
+        "core",
+    ),
+    (
+        "createReorder",
+        "Reorders a list or grid with the pointer or keyboard.",
+        "Drag and Drop",
+        "core",
+    ),
+    (
+        "createTreeReorder",
+        "Reorders and nests tree items with their descendants.",
+        "Drag and Drop",
+        "core",
+    ),
+    (
+        "createTransfer",
+        "Moves items within or between lists.",
+        "Drag and Drop",
+        "core",
+    ),
+    (
+        "bindDragPreview",
+        "Shows a copy of the dragged element above the page.",
+        "Drag and Drop",
+        "core",
+    ),
+    (
+        "createAutoScroll",
+        "Scrolls a container when a drag approaches its edge.",
+        "Drag and Drop",
+        "core",
+    ),
+    (
+        "settleDraft",
+        "Keeps a draft visible while a controlled value catches up.",
+        "Drag and Drop",
+        "core",
+    ),
+    (
+        "reorderMessage",
+        "Provides the default announcements for reordering a list.",
+        "Drag and Drop",
+        "core",
+    ),
+    (
+        "subtreeEnd",
+        "Finds the first row index after a subtree.",
+        "Drag and Drop",
+        "core",
+    ),
+    (
+        "treeReorderMessage",
+        "Provides the default announcements for reordering a tree.",
+        "Drag and Drop",
+        "core",
+    ),
+    (
+        "transferMessage",
+        "Provides the default announcements for moving items between lists.",
+        "Drag and Drop",
+        "core",
+    ),
+    // Dragging and Resizing
+    (
+        "createMove",
+        "Moves freely positioned objects with the pointer or keyboard.",
+        "Dragging and Resizing",
+        "core",
+    ),
+    (
+        "createResize",
+        "Resizes boxes from their edges and corners.",
+        "Dragging and Resizing",
+        "core",
+    ),
+    (
+        "createSwipeActions",
+        "Reveals actions behind a row and supports full-swipe actions.",
+        "Dragging and Resizing",
+        "core",
+    ),
+    (
+        "bindHold",
+        "Runs an action once a press is held, and can repeat it while held.",
+        "Dragging and Resizing",
+        "core",
+    ),
+    (
+        "bindRepeat",
+        "Steps once when a button is pressed, and keeps stepping while held.",
+        "Dragging and Resizing",
+        "core",
+    ),
+    (
+        "createArea",
+        "Picks a value along two axes, such as a point on a pad.",
+        "Dragging and Resizing",
+        "core",
+    ),
+    (
+        "createSpans",
+        "Draws, moves, and resizes ranges on tracks.",
+        "Dragging and Resizing",
+        "core",
+    ),
+    (
+        "stackSpans",
+        "Places overlapping ranges in separate lanes.",
+        "Dragging and Resizing",
+        "core",
+    ),
+    (
+        "createPreview",
+        "Tracks a value being tried before it is chosen.",
+        "Dragging and Resizing",
+        "core",
+    ),
+    (
+        "moveMessage",
+        "Provides the default announcements for changes in position.",
+        "Dragging and Resizing",
+        "core",
+    ),
+    (
+        "resizeMessage",
+        "Provides the default announcements for resizing boxes.",
+        "Dragging and Resizing",
+        "core",
+    ),
+    (
+        "isSpanFree",
+        "Checks whether a proposed range overlaps another on its track.",
+        "Dragging and Resizing",
+        "core",
+    ),
+    (
+        "spansMessage",
+        "Provides the default announcements for changes to ranges.",
+        "Dragging and Resizing",
+        "core",
+    ),
+    // Lists
+    (
+        "createListbox",
+        "Highlights options with the arrow keys, and filters them as someone types.",
+        "Lists",
+        "core",
+    ),
+    (
+        "createVirtualizer",
+        "Calculates which rows to render and where to place them.",
+        "Lists",
+        "core",
+    ),
+    (
+        "createStickToBottom",
+        "Follows new content while preserving the reader's place when they scroll up.",
+        "Lists",
+        "core",
+    ),
+    (
+        "bindScrollPicker",
+        "Picks the option at the center of a scrolling list, like a wheel.",
+        "Lists",
+        "core",
+    ),
+    (
+        "createInlineEdit",
+        "Manages editing, committing, and canceling a value in place.",
+        "Lists",
+        "core",
+    ),
+    // Trees
+    (
+        "createTreeCollection",
+        "Looks up parents, children, levels, and visible nodes.",
+        "Trees",
+        "core",
+    ),
+    (
+        "treeDataNodes",
+        "Converts nested items into nodes for a tree collection.",
+        "Trees",
+        "core",
+    ),
+    (
+        "treeFromPaths",
+        "Builds nested tree data from file paths.",
+        "Trees",
+        "core",
+    ),
+    (
+        "visibleTreeRows",
+        "Flattens open branches into rows with parent, level, and index data.",
+        "Trees",
+        "core",
+    ),
+    (
+        "treeCheckedStates",
+        "Calculates checked, unchecked, and mixed states across a tree.",
+        "Trees",
+        "core",
+    ),
+    (
+        "toggleTreeChecked",
+        "Returns the next checked value when a node is toggled.",
+        "Trees",
+        "core",
+    ),
+    // Transitions and Gestures
+    (
+        "bindPanel",
+        "Coordinates panel height, transitions, and focus when opening or closing.",
+        "Transitions and Gestures",
+        "core",
+    ),
+    (
+        "hiddenAttrs",
+        "Sets visibility attributes for hidden or searchable content.",
+        "Transitions and Gestures",
+        "core",
+    ),
+    (
+        "bindFindable",
+        "Reveals hidden content when the browser finds a match.",
+        "Transitions and Gestures",
+        "core",
+    ),
+    (
+        "supportsHiddenUntilFound",
+        "Checks whether the browser can search hidden content.",
+        "Transitions and Gestures",
+        "core",
+    ),
+    (
+        "animateIn",
+        "Applies the starting state for a CSS entrance animation.",
+        "Transitions and Gestures",
+        "core",
+    ),
+    (
+        "animateOut",
+        "Applies the exit state and calls your completion callback after animations finish.",
+        "Transitions and Gestures",
+        "core",
+    ),
+    (
+        "createVelocityTracker",
+        "Measures velocity from recent pointer positions.",
+        "Transitions and Gestures",
+        "gesture",
+    ),
+    (
+        "projectDistance",
+        "Estimates how far a moving value will travel as it slows down.",
+        "Transitions and Gestures",
+        "gesture",
+    ),
+    (
+        "solveSpring",
+        "Calculates a spring's position and velocity over time.",
+        "Transitions and Gestures",
+        "gesture",
+    ),
+    (
+        "rubberBand",
+        "Adds resistance as a value moves past an edge.",
+        "Transitions and Gestures",
+        "gesture",
+    ),
+    (
+        "sectorOf",
+        "Converts a stroke's direction into a sector, such as a radial menu item.",
+        "Transitions and Gestures",
+        "gesture",
+    ),
+    // Popups and Layers
+    (
+        "createPopup",
+        "Manages opening, closing, positioning, and focus using a popup preset.",
+        "Popups and Layers",
+        "core",
+    ),
+    (
+        "popupState",
+        "Creates the initial open, mounted, and payload state.",
+        "Popups and Layers",
+        "core",
+    ),
+    (
+        "popupTrigger",
+        "Builds a trigger slot that opens and closes the popup.",
+        "Popups and Layers",
+        "core",
+    ),
+    (
+        "popupContent",
+        "Builds a content slot with presence, placement, and focus handling.",
+        "Popups and Layers",
+        "core",
+    ),
+    (
+        "popupClose",
+        "Builds a slot that closes the popup.",
+        "Popups and Layers",
+        "core",
+    ),
+    (
+        "popupTitle",
+        "Connects a visible title to the popup's accessible name.",
+        "Popups and Layers",
+        "core",
+    ),
+    (
+        "popupDescription",
+        "Connects descriptive text to the popup.",
+        "Popups and Layers",
+        "core",
+    ),
+    (
+        "popupArrow",
+        "Builds an arrow slot that follows the popup's placement.",
+        "Popups and Layers",
+        "core",
+    ),
+    (
+        "popupBackdrop",
+        "Builds a backdrop slot behind a modal popup.",
+        "Popups and Layers",
+        "core",
+    ),
+    (
+        "popupViewport",
+        "Builds a full-screen container slot for a popup sheet.",
+        "Popups and Layers",
+        "core",
+    ),
+    (
+        "popupSlots",
+        "Builds the standard popup parts together.",
+        "Popups and Layers",
+        "core",
+    ),
+    (
+        "position",
+        "Places an element beside an anchor and updates its placement.",
+        "Popups and Layers",
+        "core",
+    ),
+    (
+        "bindLayer",
+        "Registers a floating element for Escape and outside-press dismissal.",
+        "Popups and Layers",
+        "core",
+    ),
+    (
+        "bindPersistentLayer",
+        "Keeps an element usable across layers, including modal popups.",
+        "Popups and Layers",
+        "core",
+    ),
+    (
+        "isDismissal",
+        "Identifies a dismissal reason, such as Escape or an outside press.",
+        "Popups and Layers",
+        "core",
+    ),
+    (
+        "supportsTopLayer",
+        "Checks whether the browser supports the top layer used by popups.",
+        "Popups and Layers",
+        "core",
+    ),
+    // Preferences
+    (
+        "createPreference",
+        "Holds a choice from a list, notifies subscribers, and can save it between visits.",
+        "Preferences",
+        "core",
+    ),
+    (
+        "createColorScheme",
+        "Builds on a preference to choose light, dark, or the browser's scheme.",
+        "Preferences",
+        "core",
+    ),
+    (
+        "colorSchemeOf",
+        "Reads the color scheme a browser sends with a request.",
+        "Preferences",
+        "core",
+    ),
+    (
+        "preferencesScript",
+        "Puts saved preferences on their attributes before the first paint.",
+        "Preferences",
+        "core",
+    ),
+    (
+        "createPointerKind",
+        "Reports whether the main pointer is a finger or a mouse, and whether it can hover.",
+        "Mobile",
+        "core",
+    ),
+    (
+        "pointerKindOf",
+        "Guesses the pointer kind from a request's headers.",
+        "Mobile",
+        "core",
+    ),
+    // Storage
+    (
+        "createLocalStorage",
+        "Keeps a value in localStorage, for every tab, until it is removed.",
+        "Storage",
+        "core",
+    ),
+    (
+        "createSessionStorage",
+        "Keeps a value in sessionStorage, for the tab, while it is open.",
+        "Storage",
+        "core",
+    ),
+    (
+        "createCookieStorage",
+        "Keeps a value in a cookie, which the server reads too.",
+        "Storage",
+        "core",
+    ),
+    // Canvas
+    (
+        "createViewport",
+        "Pans and zooms a canvas and converts between screen and canvas coordinates.",
+        "Canvas",
+        "core",
+    ),
+    (
+        "createConnect",
+        "Tracks connections between ports with the pointer or keyboard.",
+        "Canvas",
+        "core",
+    ),
+    (
+        "connectMessage",
+        "Provides the default announcements for connection steps.",
+        "Canvas",
+        "core",
+    ),
+    // Platform
+    (
+        "announce",
+        "Reads a message out to screen readers.",
+        "Platform",
+        "core",
+    ),
+    (
+        "prepareAnnouncements",
+        "Adds the regions screen readers listen to before the first message.",
+        "Platform",
+        "core",
+    ),
+    (
+        "isRTL",
+        "Checks whether an element's text runs right to left.",
+        "Platform",
+        "core",
+    ),
+    (
+        "matchesShortcut",
+        "Checks whether a key press matches a shortcut, such as mod+b.",
+        "Platform",
+        "core",
+    ),
+    (
+        "formatShortcut",
+        "Writes a shortcut the way the user's platform shows it.",
+        "Platform",
+        "core",
+    ),
+    (
+        "ariaKeyshortcuts",
+        "Writes a shortcut as an aria-keyshortcuts value.",
+        "Platform",
+        "core",
+    ),
+    (
+        "bindViewport",
+        "Follows the visible viewport and reports each change.",
+        "Mobile",
+        "core",
+    ),
+    (
+        "bindAvoidKeyboard",
+        "Lifts an element above the on-screen keyboard.",
+        "Mobile",
+        "core",
+    ),
+    // Changes and History
+    (
+        "createChange",
+        "Asks to change a state value, calling its callback first.",
+        "Changes and History",
+        "core",
+    ),
+    (
+        "createCommit",
+        "Reports the final value when an interaction ends.",
+        "Changes and History",
+        "core",
+    ),
+    (
+        "dispatch",
+        "Calls an action's callback, such as onDelete, and tells you if it was canceled.",
+        "Changes and History",
+        "core",
+    ),
+    (
+        "createUndoStack",
+        "Keeps snapshots of a value you record, so you can undo and redo.",
+        "Changes and History",
+        "core",
+    ),
+    (
+        "createController",
+        "Lets code outside a component call its methods.",
+        "Changes and History",
+        "core",
+    ),
+    (
+        "sourceOf",
+        "Tells whether an event came from a mouse, touch, pen, keyboard, or code.",
+        "Changes and History",
+        "core",
+    ),
+    (
+        "isFocusFromKeyboard",
+        "Checks whether focus just arrived from the keyboard.",
+        "Changes and History",
+        "core",
+    ),
+    (
+        "observe",
+        "Calls you with every change to the components on a page.",
+        "Watching Changes",
+        "observe",
+    ),
+    (
+        "elementOf",
+        "Finds the element of the component a change came from.",
+        "Watching Changes",
+        "observe",
+    ),
+    (
+        "withSource",
+        "Keeps a change's source across an await.",
+        "Watching Changes",
+        "observe",
+    ),
+    // Building Blocks
+    (
+        "definePrimitive",
+        "Defines a component's options, state, and parts once for every framework.",
+        "Building Blocks",
+        "core",
+    ),
+    (
+        "idPart",
+        "Escapes an item value so it can be part of an id.",
+        "Building Blocks",
+        "core",
+    ),
+    (
+        "elements",
+        "Returns a component's bound parts in page order.",
+        "Building Blocks",
+        "core",
+    ),
+    (
+        "openAttrs",
+        "Returns the usual attributes for an open or closed part.",
+        "Building Blocks",
+        "core",
+    ),
+    (
+        "checkedAttrs",
+        "Returns the usual attributes for a checked, unchecked, or mixed part.",
+        "Building Blocks",
+        "core",
+    ),
+    (
+        "css",
+        "Turns style declarations into a style attribute and skips empty values.",
+        "Building Blocks",
+        "core",
+    ),
+    (
+        "live",
+        "Writes attributes for state that changes often, without rendering again.",
+        "Building Blocks",
+        "core",
+    ),
+    (
+        "selects",
+        "Tells each part which state changes it needs to hear about.",
+        "Building Blocks",
+        "core",
+    ),
+    (
+        "direct",
+        "Keeps chosen attributes current between renders.",
+        "Building Blocks",
+        "core",
+    ),
+    // Agents
+    (
+        "createAgent",
+        "Lets an agent read the components on a page and use them.",
+        "Agents",
+        "agent",
+    ),
+    (
+        "agentTools",
+        "Describes the snapshot, act, and query tools for your model.",
+        "Agents",
+        "agent",
+    ),
+    (
+        "registerTools",
+        "Offers the same tools to an agent built into the browser.",
+        "Agents",
+        "agent",
+    ),
+    (
+        "createHistory",
+        "Records every change to the page's components and who made it.",
+        "History",
+        "history",
+    ),
+    (
+        "describeEntry",
+        "Writes a short sentence for a history entry.",
+        "History",
+        "history",
+    ),
+    (
+        "stageChanges",
+        "Tries a set of values on the real controls and lets you put the old ones back.",
+        "History",
+        "history",
+    ),
+];
+
+fn vercel_docs_url(category: &str) -> &'static str {
+    match category {
+        "Focus and Keys" => "https://ui-sdk.dev/docs/core/behaviors/focus",
+        "Text" => "https://ui-sdk.dev/docs/core/text",
+        "Selection" => "https://ui-sdk.dev/docs/core/behaviors/selection",
+        "Drag and Drop" => "https://ui-sdk.dev/docs/core/behaviors/drag-and-drop",
+        "Dragging and Resizing" => "https://ui-sdk.dev/docs/core/behaviors/direct-manipulation",
+        "Lists" => "https://ui-sdk.dev/docs/core/behaviors/lists",
+        "Trees" => "https://ui-sdk.dev/docs/core/behaviors/trees",
+        "Transitions and Gestures" => "https://ui-sdk.dev/docs/core/behaviors/motion",
+        "Popups and Layers" => "https://ui-sdk.dev/docs/core/behaviors/popups",
+        "Preferences" => "https://ui-sdk.dev/docs/core/behaviors/preferences",
+        "Storage" => "https://ui-sdk.dev/docs/core/storage",
+        "Canvas" => "https://ui-sdk.dev/docs/core/behaviors/canvas",
+        "Platform" => "https://ui-sdk.dev/docs/core/platform",
+        "Mobile" => "https://ui-sdk.dev/docs/core/mobile",
+        "Changes and History" => "https://ui-sdk.dev/docs/core/kernel/handle-changes",
+        "Watching Changes" => "https://ui-sdk.dev/docs/core/observe",
+        "Building Blocks" => "https://ui-sdk.dev/docs/core/kernel/define-a-primitive",
+        "Agents" => "https://ui-sdk.dev/docs/agents/connect-an-agent/reference",
+        "History" => "https://ui-sdk.dev/docs/agents/connect-an-agent/history-and-undo",
+        _ => UI_SDK_DOCS_HOME,
+    }
+}
+
+fn vercel_ui_sdk_items() -> Vec<CatalogItem> {
+    let mut items = Vec::with_capacity(VERCEL_UI_SDK_BEHAVIORS.len());
+    for (name, description, category, entrypoint) in VERCEL_UI_SDK_BEHAVIORS {
+        let module = if *entrypoint == "core" {
+            "@ui-sdk/core".to_string()
+        } else {
+            format!("@ui-sdk/core/{entrypoint}")
+        };
+        items.push(CatalogItem {
+            id: format!("vercel-ui-sdk-{name}").into(),
+            title: (*name).into(),
+            description: (*description).into(),
+            category: (*category).into(),
+            source: CatalogSource::VercelUiSdk,
+            install_only: true,
+            source_path: vercel_docs_url(category).into(),
+            target_file_name: "".into(),
+            import_statement: format!("import {{ {name} }} from \"{module}\";").into(),
+            jsx: "".into(),
+        });
+    }
+    items
+}
+
+#[derive(serde::Deserialize)]
+struct GitHubContentEntry {
+    name: String,
+    #[serde(rename = "type")]
+    entry_type: String,
+    #[serde(default)]
+    download_url: Option<String>,
+}
+
+async fn fetch_github_text(
+    http_client: &dyn http_client::HttpClient,
+    url: &str,
+) -> anyhow::Result<String> {
+    let mut response = http_client
+        .get(url, http_client::AsyncBody::default(), true)
+        .await
+        .with_context(|| format!("requesting {url}"))?;
+    let mut body = Vec::new();
+    futures::AsyncReadExt::read_to_end(response.body_mut(), &mut body)
+        .await
+        .with_context(|| format!("reading {url}"))?;
+    Ok(String::from_utf8_lossy(&body).into_owned())
+}
+
+async fn fetch_github_entries(
+    http_client: &dyn http_client::HttpClient,
+    api_dir: &str,
+) -> anyhow::Result<Vec<GitHubContentEntry>> {
+    let url = format!(
+        "https://api.github.com/repos/{UI_SDK_SKILL_REPO}/contents/{api_dir}?ref={UI_SDK_SKILL_REF}"
+    );
+    let body = fetch_github_text(http_client, &url).await?;
+    serde_json::from_str(&body).with_context(|| format!("parsing GitHub contents for {api_dir}"))
+}
+
+async fn install_ui_sdk_skill(
+    project_root: &Path,
+    http_client: &dyn http_client::HttpClient,
+) -> anyhow::Result<usize> {
+    let skill_dir = project_root
+        .join(".agents")
+        .join("skills")
+        .join(UI_SDK_SKILL_NAME);
+    let mut files: Vec<(PathBuf, String)> = Vec::new();
+
+    for entry in fetch_github_entries(http_client, UI_SDK_SKILL_ROOT).await? {
+        if files.len() >= UI_SDK_SKILL_MAX_FILES {
+            anyhow::bail!("the UI SDK skill has more than {UI_SDK_SKILL_MAX_FILES} files");
+        }
+        match entry.entry_type.as_str() {
+            "file" => {
+                if let Some(download_url) = entry.download_url {
+                    files.push((PathBuf::from(entry.name), download_url));
+                }
+            }
+            "dir" => {
+                let child_dir = format!("{UI_SDK_SKILL_ROOT}/{}", entry.name);
+                for child in fetch_github_entries(http_client, &child_dir).await? {
+                    if files.len() >= UI_SDK_SKILL_MAX_FILES {
+                        anyhow::bail!(
+                            "the UI SDK skill has more than {UI_SDK_SKILL_MAX_FILES} files"
+                        );
+                    }
+                    if child.entry_type == "file" {
+                        if let Some(download_url) = child.download_url {
+                            files.push((
+                                PathBuf::from(&entry.name).join(child.name),
+                                download_url,
+                            ));
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if files.is_empty() {
+        anyhow::bail!("the UI SDK skill returned no files");
+    }
+
+    let mut written = 0;
+    for (relative_path, download_url) in files {
+        let content = fetch_github_text(http_client, &download_url).await?;
+        if content.len() > UI_SDK_SKILL_MAX_FILE_BYTES {
+            anyhow::bail!(
+                "{} is larger than {UI_SDK_SKILL_MAX_FILE_BYTES} bytes",
+                relative_path.display()
+            );
+        }
+        let destination = skill_dir.join(&relative_path);
+        if let Some(parent) = destination.parent() {
+            std_fs::create_dir_all(parent)
+                .with_context(|| format!("creating {}", parent.display()))?;
+        }
+        std_fs::write(&destination, content.as_bytes())
+            .with_context(|| format!("writing {}", destination.display()))?;
+        written += 1;
+    }
+
+    Ok(written)
+}
+
+fn detect_package_manager(project_root: &Path) -> &'static str {
+    if project_root.join("bun.lock").exists() || project_root.join("bun.lockb").exists() {
+        "bun"
+    } else if project_root.join("pnpm-lock.yaml").exists() {
+        "pnpm"
+    } else if project_root.join("yarn.lock").exists() {
+        "yarn"
+    } else {
+        "npm"
+    }
+}
+
+fn detect_ui_sdk_adapter(project_root: &Path) -> &'static str {
+    let Ok(text) = std_fs::read_to_string(project_root.join("package.json")) else {
+        return "@ui-sdk/react";
+    };
+    let Ok(package_json) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return "@ui-sdk/react";
+    };
+    let has_dependency = |name: &str| {
+        ["dependencies", "devDependencies", "peerDependencies"]
+            .iter()
+            .any(|section| {
+                package_json
+                    .get(section)
+                    .and_then(|deps| deps.get(name))
+                    .is_some()
+            })
+    };
+
+    if has_dependency("vue") || has_dependency("nuxt") {
+        "@ui-sdk/vue"
+    } else if has_dependency("svelte") || has_dependency("@sveltejs/kit") {
+        "@ui-sdk/svelte"
+    } else if has_dependency("solid-js") {
+        "@ui-sdk/solid"
+    } else if has_dependency("react") || has_dependency("next") {
+        "@ui-sdk/react"
+    } else {
+        "@ui-sdk/web"
+    }
+}
+
+fn package_command_result(
+    command: &str,
+    output: std::process::Output,
+) -> anyhow::Result<String> {
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if output.status.success() {
+        let summary = stdout
+            .lines()
+            .rev()
+            .find(|line| !line.trim().is_empty())
+            .unwrap_or("completed")
+            .trim()
+            .to_string();
+        Ok(summary)
+    } else {
+        let tail = stderr
+            .lines()
+            .rev()
+            .take(3)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect::<Vec<_>>()
+            .join(" ");
+        anyhow::bail!(
+            "{command} exited with {}: {}",
+            output.status.code().unwrap_or(-1),
+            tail.trim()
+        )
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn run_package_manager(project_root: &Path, command: &str) -> anyhow::Result<String> {
+    let output = std::process::Command::new("cmd")
+        .arg("/C")
+        .arg(command)
+        .current_dir(project_root)
+        .output()
+        .with_context(|| format!("running {command}"))?;
+    package_command_result(command, output)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn run_package_manager(project_root: &Path, command: &str) -> anyhow::Result<String> {
+    let output = std::process::Command::new("sh")
+        .arg("-lc")
+        .arg(command)
+        .current_dir(project_root)
+        .output()
+        .with_context(|| format!("running {command}"))?;
+    package_command_result(command, output)
 }
 
 fn component(
@@ -3491,9 +4724,10 @@ fn primary_registry_file<'a>(
                 })
             })
             .or_else(|| summary.files.first()),
-        CatalogSource::MagicUi | CatalogSource::CommunityRegistry | CatalogSource::TwentyFirst => {
-            None
-        }
+        CatalogSource::MagicUi
+        | CatalogSource::CommunityRegistry
+        | CatalogSource::TwentyFirst
+        | CatalogSource::VercelUiSdk => None,
     }
 }
 
@@ -3692,13 +4926,16 @@ fn preview_url_for_item(item: &CatalogItem) -> String {
         CatalogSource::CommunityRegistry | CatalogSource::TwentyFirst => {
             item.source_path.to_string()
         }
+        CatalogSource::VercelUiSdk => item.source_path.to_string(),
     }
 }
 
 fn item_source_available(item: &CatalogItem, payload: &DraggedShadcnAsset) -> bool {
     if matches!(
         item.source,
-        CatalogSource::CommunityRegistry | CatalogSource::TwentyFirst
+        CatalogSource::CommunityRegistry
+            | CatalogSource::TwentyFirst
+            | CatalogSource::VercelUiSdk
     ) {
         return true;
     }
@@ -3717,14 +4954,17 @@ fn shadcn_payload_for_item(item: &CatalogItem) -> DraggedShadcnAsset {
         CatalogSource::ShadcnComponent | CatalogSource::ShadcnBlock => {
             shadcn_root.join(item.source_path.as_ref())
         }
-        CatalogSource::CommunityRegistry | CatalogSource::TwentyFirst => PathBuf::new(),
+        CatalogSource::CommunityRegistry
+        | CatalogSource::TwentyFirst
+        | CatalogSource::VercelUiSdk => PathBuf::new(),
     };
     let kind = match item.source {
         CatalogSource::ShadcnComponent => DraggedShadcnKind::Component,
         CatalogSource::ShadcnBlock => DraggedShadcnKind::Block,
-        CatalogSource::MagicUi | CatalogSource::CommunityRegistry | CatalogSource::TwentyFirst => {
-            DraggedShadcnKind::Magic
-        }
+        CatalogSource::MagicUi
+        | CatalogSource::CommunityRegistry
+        | CatalogSource::TwentyFirst
+        | CatalogSource::VercelUiSdk => DraggedShadcnKind::Magic,
     };
 
     DraggedShadcnAsset::new(
@@ -3811,7 +5051,10 @@ fn registry_preview_source_for_item(item: &CatalogItem) -> Option<(PathBuf, Stri
     let source = match item.source {
         CatalogSource::ShadcnComponent => CatalogSource::ShadcnComponent,
         CatalogSource::ShadcnBlock => CatalogSource::ShadcnBlock,
-        CatalogSource::MagicUi | CatalogSource::CommunityRegistry | CatalogSource::TwentyFirst => {
+        CatalogSource::MagicUi
+        | CatalogSource::CommunityRegistry
+        | CatalogSource::TwentyFirst
+        | CatalogSource::VercelUiSdk => {
             return None;
         }
     };
@@ -3831,7 +5074,9 @@ fn absolute_source_path_for_item(item: &CatalogItem) -> PathBuf {
         CatalogSource::ShadcnComponent | CatalogSource::ShadcnBlock => {
             shadcn_registry_root().join(item.source_path.as_ref())
         }
-        CatalogSource::CommunityRegistry | CatalogSource::TwentyFirst => PathBuf::new(),
+        CatalogSource::CommunityRegistry
+        | CatalogSource::TwentyFirst
+        | CatalogSource::VercelUiSdk => PathBuf::new(),
     }
 }
 
@@ -3909,6 +5154,7 @@ fn preview_file_stem(item: &CatalogItem) -> String {
         CatalogSource::MagicUi => "magic",
         CatalogSource::CommunityRegistry => "registry",
         CatalogSource::TwentyFirst => "twenty-first",
+        CatalogSource::VercelUiSdk => "vercel",
     };
     let id = item
         .id
@@ -3934,6 +5180,7 @@ fn preview_html(item: &CatalogItem, source_file: &Path, source: &str) -> String 
         CatalogSource::MagicUi => "Magic UI component",
         CatalogSource::CommunityRegistry => "shadcn registry",
         CatalogSource::TwentyFirst => "21st.dev Magic source",
+        CatalogSource::VercelUiSdk => "Vercel UI SDK behavior",
     };
     let highlighted_source = highlight_tsx(source);
 
@@ -4182,7 +5429,9 @@ fn component_demo_html(item: &CatalogItem) -> String {
     }
 
     match item.source {
-        CatalogSource::CommunityRegistry | CatalogSource::TwentyFirst => {
+        CatalogSource::CommunityRegistry
+        | CatalogSource::TwentyFirst
+        | CatalogSource::VercelUiSdk => {
             return format!(
                 r#"<div class="demo-surface demo-stack">
   <span class="demo-badge">{}</span>
@@ -4562,4 +5811,62 @@ fn push_escaped_html_char(output: &mut String, character: char) {
 
 fn escape_attr(text: &str) -> String {
     escape_html(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vercel_ui_sdk_catalog_is_complete() {
+        let items = vercel_ui_sdk_items();
+        assert!(items.len() >= 50, "only {} behaviors", items.len());
+
+        let mut ids = HashSet::new();
+        for item in &items {
+            assert_eq!(item.source, CatalogSource::VercelUiSdk);
+            assert!(item.source_path.starts_with("https://ui-sdk.dev/docs/"));
+            assert!(item.import_statement.starts_with("import {"));
+            assert!(ids.insert(item.id.clone()), "duplicate id {}", item.id);
+        }
+
+        let counts = CatalogFilterCounts::from_items(&items);
+        assert_eq!(counts.vercel, items.len());
+        assert_eq!(counts.count(CatalogFilter::Vercel), items.len());
+        assert!(CatalogFilter::Vercel.matches(CatalogSource::VercelUiSdk));
+        assert!(!CatalogFilter::Registries.matches(CatalogSource::VercelUiSdk));
+    }
+
+    #[test]
+    fn vercel_ui_sdk_import_entrypoints_match_the_docs() {
+        let items = vercel_ui_sdk_items();
+        let import_for = |name: &str| {
+            items
+                .iter()
+                .find(|item| item.title.as_ref() == name)
+                .map(|item| item.import_statement.to_string())
+                .unwrap_or_default()
+        };
+
+        assert!(import_for("createRovingFocus").contains("\"@ui-sdk/core\""));
+        assert!(import_for("fuzzyScore").contains("@ui-sdk/core/text-match"));
+        assert!(import_for("solveSpring").contains("@ui-sdk/core/gesture"));
+        assert!(import_for("observe").contains("@ui-sdk/core/observe"));
+        assert!(import_for("createAgent").contains("@ui-sdk/core/agent"));
+        assert!(import_for("stageChanges").contains("@ui-sdk/core/history"));
+    }
+
+    #[test]
+    fn catalog_source_round_trips_through_the_cache_encoding() {
+        for source in [
+            CatalogSource::ShadcnComponent,
+            CatalogSource::ShadcnBlock,
+            CatalogSource::MagicUi,
+            CatalogSource::CommunityRegistry,
+            CatalogSource::TwentyFirst,
+            CatalogSource::VercelUiSdk,
+        ] {
+            assert_eq!(catalog_source_from_u8(catalog_source_to_u8(source)), source);
+        }
+    }
 }
