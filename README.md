@@ -18,12 +18,11 @@
 
 <table>
   <tr>
-    <td align="center"><a href="#-dx-browser">🌐 Dx Browser</a></td>
     <td align="center"><a href="#-all-dx-tools">📦 All DX tools</a></td>
     <td align="center"><a href="#-how-the-tools-fit-together">🔗 How they fit</a></td>
+    <td align="center"><a href="#-quick-start">⚡ Quick start</a></td>
   </tr>
   <tr>
-    <td align="center"><a href="#-quick-start">⚡ Quick start</a></td>
     <td align="center"><a href="#-repository-map">🗺️ This repository</a></td>
     <td align="center"><a href="#-documentation">📖 Documentation</a></td>
     <td align="center"><a href="#-license-and-lineage">⚖️ License &amp; lineage</a></td>
@@ -31,27 +30,6 @@
 </table>
 
 </div>
-
-<br/>
-
-<a id="dx-browser"></a>
-
-<div align="center">
-
-## 🌐 Dx Browser
-
-</div>
-
-**Dx Browser** is the Dx family's Ladybird-based web browser — "Welcome to a
-truly calmer internet." Ladybird is an independent engine built from scratch,
-not a fork of Blink, WebKit or Gecko ([ladybird.org](https://ladybird.org)).
-
-Its home is
-[**essencefromexistence-dx/browser**](https://github.com/essencefromexistence-dx/browser):
-[README](https://github.com/essencefromexistence-dx/browser#readme) ·
-[Releases](https://github.com/essencefromexistence-dx/browser/releases) ·
-[Issues](https://github.com/essencefromexistence-dx/browser/issues) ·
-[Discussions](https://github.com/essencefromexistence-dx/browser/discussions).
 
 <br/>
 
@@ -67,7 +45,6 @@ Its home is
 
 | Tool | Repository | Binary / route | What it does |
 | --- | --- | --- | --- |
-| **Dx Browser** | [`browser`](https://github.com/essencefromexistence-dx/browser) | `dx-browser` | Ladybird-based browser built on an independent engine written from scratch — "Welcome to a truly calmer internet." |
 | **Dx CLI** | [`cli`](https://github.com/essencefromexistence-dx/cli) | `dx` / `dx-cli` | Root command center for the DX workspace: one `dx` command discovers and launches the registered tools (DX-WWW, Forge, Serializer, Check and the ecosystem website) and opens the DX Ratatui shell. |
 | **Dx Code** | [`dx`](https://github.com/essencefromexistence-dx/dx) | `dx-code` | This repository — the AI-native editor with agent screens, DX panels and local model providers. |
 
@@ -159,11 +136,16 @@ the same registry that produced the tables above.
 
 | Path | Purpose |
 | --- | --- |
+| `.cargo/`, `.config/`, `.github/`, `.circleci/`, `.cloudflare/` | Cargo, tool, CI and deployment configuration |
 | `assets/` | Published static bundles, icons and license notices |
-| `script/`, `tooling/`, `ci/`, `nix/`, `.github/` | Build, verification and CI helpers |
-| `justfile`, `.cargo/` | Local build recipes and Cargo target/linker configuration |
-| `Cargo.toml`, `Cargo.lock` | Workspace manifest and pinned lockfile |
-| `CHANGELOG.md` | Sync history |
+| `ci/`, `nix/`, `script/`, `scripts/`, `tooling/` | Build, verification and CI helpers |
+| `crates/` | Rust workspace crates that make up the editor and supporting services |
+| `docs/` | Repository documentation |
+| `extensions/`, `plugins/` | Editor extensions and plugins |
+| `legal/` | License and legal notices |
+| `web/` | Web-facing assets and surfaces |
+| `justfile` | Local build and launch recipes |
+| `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` | Workspace manifest, pinned lockfile and Rust toolchain pin |
 
 <br/>
 
